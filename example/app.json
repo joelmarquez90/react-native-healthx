@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "HealthX Example",
+    "slug": "healthx-example",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.healthx.example",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "This app needs access to your health data to demonstrate sleep tracking features.",
+        "NSHealthUpdateUsageDescription": "This app needs to save health data to demonstrate sleep recording features."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.healthx.example"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "react-native-healthx",
+        {
+          "healthSharePermission": "This app needs access to your health data to demonstrate sleep tracking features.",
+          "healthUpdatePermission": "This app needs to save health data to demonstrate sleep recording features."
+        }
+      ]
+    ]
+  }
+}

@@ -61,3 +61,6 @@ coverage/
 
 # Expo
 .expo/
+example/ios/
+example/android/
+example/.expo/

@@ -1,31 +1,23 @@
 {
-  "name": "react-native-healthx-example",
-  "version": "0.0.1",
-  "private": true,
+  "name": "example",
+  "version": "1.0.0",
+  "main": "index.ts",
   "scripts": {
-    "android": "react-native run-android",
-    "ios": "react-native run-ios",
-    "start": "react-native start",
-    "build:android": "cd android && ./gradlew assembleDebug",
-    "build:ios": "cd ios && xcodebuild -workspace HealthXExample.xcworkspace -scheme HealthXExample -configuration Debug -sdk iphonesimulator"
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
   },
   "dependencies": {
-    "react": "18.2.0",
-    "react-native": "0.73.2",
-    "react-native-healthx": "link:.."
+    "expo": "~54.0.32",
+    "expo-status-bar": "~3.0.9",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-healthx": "^0.1.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.23.7",
-    "@babel/preset-env": "^7.23.7",
-    "@babel/runtime": "^7.23.7",
-    "@react-native/babel-preset": "0.73.19",
-    "@react-native/metro-config": "0.73.3",
-    "@react-native/typescript-config": "0.73.1",
-    "@types/react": "^18.2.45",
-    "metro-react-native-babel-preset": "0.77.0",
-    "typescript": "^5.3.3"
+    "@types/react": "~19.1.0",
+    "typescript": "~5.9.2"
   },
-  "engines": {
-    "node": ">=18"
-  }
+  "private": true
 }
