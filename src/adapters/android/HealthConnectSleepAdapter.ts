@@ -15,18 +15,15 @@ import type {
 } from '../../types';
 import { SLEEP_STAGE_MAP } from '../../types';
 import type { SleepAdapter } from '../types';
+import { NativeHealthX } from '../../NativeHealthX';
 
 /**
  * Raw sleep session from Health Connect
  */
 interface HealthConnectSleepSession {
+  id: string;
   startTime: string;
   endTime: string;
-  stages?: Array<{
-    startTime: string;
-    endTime: string;
-    stage: number;
-  }>;
   title?: string;
   notes?: string;
   metadata: {
@@ -34,88 +31,91 @@ interface HealthConnectSleepSession {
     dataOrigin: string;
     lastModifiedTime?: string;
   };
+  stages: Array<{
+    startTime: string;
+    endTime: string;
+    stage: number;
+  }>;
 }
 
 /**
- * Aggregation result from Health Connect
+ * Reverse mapping from unified stage type to Health Connect number
  */
-interface HealthConnectAggregateResult {
-  SLEEP_DURATION_TOTAL: number; // Duration in seconds
-  dataOrigins: string[];
-}
+const UNIFIED_TO_HEALTH_CONNECT_STAGE: Record<SleepStageType, number> = {
+  UNKNOWN: 0,
+  AWAKE: 1,
+  SLEEPING: 2,
+  OUT_OF_BED: 3,
+  LIGHT: 4,
+  DEEP: 5,
+  REM: 6,
+  IN_BED: 2, // Map to SLEEPING
+};
 
 export class HealthConnectSleepAdapter implements SleepAdapter {
   async getSessions(options: GetSleepSessionsOptions): Promise<SleepSession[]> {
-    // TODO: Call native module
-    // const result = await NativeModules.HealthXAndroid.readRecords('SleepSession', {
-    //   timeRangeFilter: {
-    //     operator: 'between',
-    //     startTime: options.startDate,
-    //     endTime: options.endDate,
-    //   },
-    //   pageSize: options.limit,
-    //   ascendingOrder: options.ascending,
-    // })
+    if (!NativeHealthX.getSleepSessions) {
+      throw new Error('getSleepSessions not available on this platform');
+    }
 
-    // For now, return empty array (placeholder)
-    const sessions: HealthConnectSleepSession[] = [];
+    const sessions = await NativeHealthX.getSleepSessions({
+      startDate: options.startDate,
+      endDate: options.endDate,
+      limit: options.limit,
+      ascending: options.ascending,
+    });
 
-    return sessions.map((session) => this._normalizeSession(session));
+    return sessions.map((session) =>
+      this._normalizeSession(session as HealthConnectSleepSession)
+    );
   }
 
   async writeSession(options: WriteSleepSessionOptions): Promise<string> {
-    // TODO: Call native module
-    // const result = await NativeModules.HealthXAndroid.insertRecords([{
-    //   recordType: 'SleepSession',
-    //   startTime: options.startTime,
-    //   endTime: options.endTime,
-    //   stages: options.stages?.map(s => ({
-    //     startTime: s.startTime,
-    //     endTime: s.endTime,
-    //     stage: this._mapToHealthConnectStage(s.type),
-    //   })),
-    //   title: options.title,
-    //   notes: options.notes,
-    // }])
-    //
-    // return result.insertedIds[0]
+    if (!NativeHealthX.writeSleepSession) {
+      throw new Error('writeSleepSession not available on this platform');
+    }
 
-    // Placeholder
-    throw new Error('Not implemented yet');
+    // Convert unified stage types to Health Connect numbers
+    const stages = options.stages?.map((stage) => ({
+      startTime: stage.startTime,
+      endTime: stage.endTime,
+      stage: UNIFIED_TO_HEALTH_CONNECT_STAGE[stage.type],
+    }));
+
+    return NativeHealthX.writeSleepSession({
+      startTime: options.startTime,
+      endTime: options.endTime,
+      stages,
+      title: options.title,
+      notes: options.notes,
+    });
   }
 
   async deleteSession(id: string): Promise<boolean> {
-    // TODO: Call native module
-    // await NativeModules.HealthXAndroid.deleteRecordsByUuids('SleepSession', [id])
+    if (!NativeHealthX.deleteSleepSession) {
+      throw new Error('deleteSleepSession not available on this platform');
+    }
 
-    // Placeholder
-    console.log('Deleting session:', id);
-    throw new Error('Not implemented yet');
+    return NativeHealthX.deleteSleepSession(id);
   }
 
-  async aggregate(options: AggregateSleepOptions): Promise<SleepAggregateResult> {
-    // TODO: Call native module for aggregation
-    // Health Connect has native aggregation support
-
+  async aggregate(
+    options: AggregateSleepOptions
+  ): Promise<SleepAggregateResult> {
     if (options.groupBy) {
+      // For grouped aggregation, fetch sessions and aggregate in JS
       return this._aggregateGrouped(options);
     }
 
-    // Single aggregation
-    // const result = await NativeModules.HealthXAndroid.aggregateRecord({
-    //   recordType: 'SleepSession',
-    //   timeRangeFilter: {
-    //     operator: 'between',
-    //     startTime: options.startDate,
-    //     endTime: options.endDate,
-    //   },
-    // })
+    // For simple aggregation, use native implementation
+    if (!NativeHealthX.aggregateSleep) {
+      throw new Error('aggregateSleep not available on this platform');
+    }
 
-    // Placeholder
-    const result: HealthConnectAggregateResult = {
-      SLEEP_DURATION_TOTAL: 0,
-      dataOrigins: [],
-    };
+    const result = await NativeHealthX.aggregateSleep({
+      startDate: options.startDate,
+      endDate: options.endDate,
+    });
 
     return {
       data: [
@@ -136,26 +136,25 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
   private async _aggregateGrouped(
     options: AggregateSleepOptions
   ): Promise<SleepAggregateResult> {
-    // TODO: Use Health Connect's groupByPeriod aggregation
-    // const result = await NativeModules.HealthXAndroid.aggregateGroupByPeriod({
-    //   recordType: 'SleepSession',
-    //   timeRangeFilter: { ... },
-    //   timeRangeSlicer: {
-    //     period: options.groupBy === 'day' ? 'DAYS' : 'WEEKS', // etc.
-    //     count: 1,
-    //   },
-    // })
-
-    // Placeholder - fetch sessions and aggregate in JS
     const sessions = await this.getSessions({
       startDate: options.startDate,
       endDate: options.endDate,
     });
 
-    // Group and aggregate
     const groups = this._groupSessionsByPeriod(sessions, options.groupBy!);
+
     const data = Object.entries(groups).map(([key, groupSessions]) => {
       const totalDuration = groupSessions.reduce((sum, s) => sum + s.duration, 0);
+
+      // Calculate stage breakdown
+      const stageBreakdown: { [K in SleepStageType]?: number } = {};
+      for (const session of groupSessions) {
+        for (const stage of session.stages) {
+          stageBreakdown[stage.type] =
+            (stageBreakdown[stage.type] ?? 0) + stage.duration;
+        }
+      }
+
       return {
         periodStart: key,
         periodEnd: key, // TODO: Calculate proper end
@@ -165,8 +164,15 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
             ? Math.round(totalDuration / groupSessions.length)
             : 0,
         sessionCount: groupSessions.length,
+        stageBreakdown,
       };
     });
+
+    // Sort by period start
+    data.sort(
+      (a, b) =>
+        new Date(a.periodStart).getTime() - new Date(b.periodStart).getTime()
+    );
 
     return {
       data,
@@ -223,23 +229,6 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
   }
 
   /**
-   * Map unified stage type to Health Connect number
-   */
-  // private _mapToHealthConnectStage(type: SleepStageType): number {
-  //   const reverseMapping: Record<SleepStageType, number> = {
-  //     UNKNOWN: 0,
-  //     AWAKE: 1,
-  //     SLEEPING: 2,
-  //     OUT_OF_BED: 3,
-  //     LIGHT: 4,
-  //     DEEP: 5,
-  //     REM: 6,
-  //     IN_BED: 2, // Map to SLEEPING
-  //   };
-  //   return reverseMapping[type];
-  // }
-
-  /**
    * Group sessions by time period
    */
   private _groupSessionsByPeriod(
@@ -259,11 +248,12 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
         case 'day':
           key = date.toISOString().slice(0, 10);
           break;
-        case 'week':
+        case 'week': {
           const weekStart = new Date(date);
           weekStart.setDate(date.getDate() - date.getDay());
           key = weekStart.toISOString().slice(0, 10);
           break;
+        }
         case 'month':
           key = date.toISOString().slice(0, 7);
           break;
@@ -272,7 +262,7 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
       if (!groups[key]) {
         groups[key] = [];
       }
-      groups[key].push(session);
+      groups[key]!.push(session);
     }
 
     return groups;

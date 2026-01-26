@@ -12,7 +12,15 @@ import type {
   PermissionResult,
   FullPermissionStatus,
   SleepModule,
+  GetSleepSessionsOptions,
+  WriteSleepSessionOptions,
+  AggregateSleepOptions,
+  SleepSession,
+  SleepAggregateResult,
 } from './types';
+import type { PlatformAdapter } from './adapters/types';
+import { HealthKitAdapter } from './adapters/ios';
+import { HealthConnectAdapter } from './adapters/android';
 
 // Re-export all types
 export * from './types';
@@ -22,32 +30,40 @@ export * from './types';
  */
 class HealthX {
   private _initialized = false;
+  private _adapter: PlatformAdapter | null = null;
   private _sleep: SleepModule | null = null;
+
+  /**
+   * Get the platform-specific adapter
+   */
+  private _getAdapter(): PlatformAdapter {
+    if (!this._adapter) {
+      if (Platform.OS === 'ios') {
+        this._adapter = new HealthKitAdapter();
+      } else if (Platform.OS === 'android') {
+        this._adapter = new HealthConnectAdapter();
+      } else {
+        throw new Error('HealthX is only supported on iOS and Android');
+      }
+    }
+    return this._adapter;
+  }
 
   /**
    * Check if health data is available on this device
    */
   async checkAvailability(): Promise<AvailabilityStatus> {
-    // TODO: Implement native availability check
-    if (Platform.OS === 'ios') {
-      // Check HealthKit availability
+    try {
+      const adapter = this._getAdapter();
+      return adapter.checkAvailability();
+    } catch (error) {
       return {
-        isAvailable: true,
-        message: 'HealthKit is available',
-      };
-    } else if (Platform.OS === 'android') {
-      // Check Health Connect availability
-      return {
-        isAvailable: true,
-        message: 'Health Connect is available',
+        isAvailable: false,
+        reason: 'not_supported',
+        message:
+          error instanceof Error ? error.message : 'Unknown error occurred',
       };
     }
-
-    return {
-      isAvailable: false,
-      reason: 'not_supported',
-      message: 'Health data is only available on iOS and Android',
-    };
   }
 
   /**
@@ -59,14 +75,14 @@ class HealthX {
       return true;
     }
 
-    const availability = await this.checkAvailability();
-    if (!availability.isAvailable) {
-      throw new Error(availability.message || 'Health data not available');
+    const adapter = this._getAdapter();
+    const success = await adapter.initialize();
+
+    if (success) {
+      this._initialized = true;
     }
 
-    // TODO: Initialize native modules
-    this._initialized = true;
-    return true;
+    return success;
   }
 
   /**
@@ -83,18 +99,8 @@ class HealthX {
     request: PermissionRequest
   ): Promise<PermissionResult> {
     this._ensureInitialized();
-
-    // TODO: Implement native permission request
-    const result: PermissionResult = {};
-
-    if (request.sleep) {
-      result.sleep = {
-        read: request.sleep.read ?? false,
-        write: Platform.OS === 'android' ? (request.sleep.write ?? false) : false,
-      };
-    }
-
-    return result;
+    const adapter = this._getAdapter();
+    return adapter.requestPermissions(request);
   }
 
   /**
@@ -102,14 +108,8 @@ class HealthX {
    */
   async getPermissionStatus(): Promise<FullPermissionStatus> {
     this._ensureInitialized();
-
-    // TODO: Implement native permission status check
-    return {
-      sleep: {
-        read: 'not_determined',
-        write: 'not_determined',
-      },
-    };
+    const adapter = this._getAdapter();
+    return adapter.getPermissionStatus();
   }
 
   /**
@@ -117,7 +117,8 @@ class HealthX {
    */
   async openHealthSettings(): Promise<void> {
     this._ensureInitialized();
-    // TODO: Implement native settings opener
+    const adapter = this._getAdapter();
+    await adapter.openHealthSettings();
   }
 
   /**
@@ -127,8 +128,46 @@ class HealthX {
     this._ensureInitialized();
 
     if (!this._sleep) {
-      // TODO: Initialize sleep module with native adapter
-      this._sleep = this._createSleepModule();
+      const adapter = this._getAdapter();
+      const sleepAdapter = adapter.getSleepAdapter();
+
+      this._sleep = {
+        getSessions: (
+          options: GetSleepSessionsOptions
+        ): Promise<SleepSession[]> => {
+          return sleepAdapter.getSessions(options);
+        },
+
+        writeSession: (options: WriteSleepSessionOptions): Promise<string> => {
+          return sleepAdapter.writeSession(options);
+        },
+
+        deleteSession: (id: string): Promise<boolean> => {
+          return sleepAdapter.deleteSession(id);
+        },
+
+        aggregate: (
+          options: AggregateSleepOptions
+        ): Promise<SleepAggregateResult> => {
+          return sleepAdapter.aggregate(options);
+        },
+
+        getLatestSession: async (): Promise<SleepSession | null> => {
+          const now = new Date();
+          const thirtyDaysAgo = new Date(
+            now.getTime() - 30 * 24 * 60 * 60 * 1000
+          );
+
+          const sessions = await sleepAdapter.getSessions({
+            startDate: thirtyDaysAgo.toISOString(),
+            endDate: now.toISOString(),
+            limit: 1,
+            ascending: false,
+          });
+
+          return sessions.length > 0 ? sessions[0]! : null;
+        },
+      };
     }
 
     return this._sleep;
@@ -143,33 +182,17 @@ class HealthX {
     return 'unsupported';
   }
 
-  private _ensureInitialized(): void {
-    if (!this._initialized) {
-      throw new Error(
-        'HealthX not initialized. Call initialize() first.'
-      );
-    }
+  /**
+   * Check if write operations are supported on current platform
+   */
+  supportsWrite(): boolean {
+    return Platform.OS === 'android';
   }
 
-  private _createSleepModule(): SleepModule {
-    // TODO: Return platform-specific implementation
-    return {
-      async getSessions(_options) {
-        throw new Error('Not implemented yet');
-      },
-      async writeSession(_options) {
-        throw new Error('Not implemented yet');
-      },
-      async deleteSession(_id) {
-        throw new Error('Not implemented yet');
-      },
-      async aggregate(_options) {
-        throw new Error('Not implemented yet');
-      },
-      async getLatestSession() {
-        throw new Error('Not implemented yet');
-      },
-    };
+  private _ensureInitialized(): void {
+    if (!this._initialized) {
+      throw new Error('HealthX not initialized. Call initialize() first.');
+    }
   }
 }
 

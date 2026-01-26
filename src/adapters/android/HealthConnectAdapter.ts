@@ -9,8 +9,10 @@ import type {
   PermissionRequest,
   PermissionResult,
   FullPermissionStatus,
+  PermissionStatus,
 } from '../../types';
 import type { PlatformAdapter, SleepAdapter } from '../types';
+import { NativeHealthX } from '../../NativeHealthX';
 import { HealthConnectSleepAdapter } from './HealthConnectSleepAdapter';
 
 export class HealthConnectAdapter implements PlatformAdapter {
@@ -18,35 +20,34 @@ export class HealthConnectAdapter implements PlatformAdapter {
   private _sleepAdapter: SleepAdapter | null = null;
 
   async checkAvailability(): Promise<AvailabilityStatus> {
-    // TODO: Call native module to check Health Connect availability
-    // const status = await NativeModules.HealthXAndroid.getSdkStatus()
-
-    // Health Connect requires Android 9+ (API 28) or Health Connect app installed
+    const result = await NativeHealthX.isAvailable();
     return {
-      isAvailable: true,
-      message: 'Health Connect is available',
+      isAvailable: result.isAvailable,
+      message: result.message,
+      reason: result.reason as AvailabilityStatus['reason'],
     };
   }
 
   async initialize(): Promise<boolean> {
-    // TODO: Initialize native Health Connect module
-    // await NativeModules.HealthXAndroid.initialize()
-    return true;
+    // Health Connect doesn't require explicit initialization
+    // Just verify availability
+    const availability = await this.checkAvailability();
+    return availability.isAvailable;
   }
 
   async requestPermissions(
     request: PermissionRequest
   ): Promise<PermissionResult> {
-    // TODO: Call native module to request Health Connect permissions
-    // await NativeModules.HealthXAndroid.requestPermissions(request)
+    const nativeResult = await NativeHealthX.requestPermissions({
+      sleep: request.sleep,
+    });
 
     const result: PermissionResult = {};
 
-    if (request.sleep) {
-      // Android supports both read and write for sleep
+    if (nativeResult.sleep) {
       result.sleep = {
-        read: request.sleep.read ?? false,
-        write: request.sleep.write ?? false,
+        read: nativeResult.sleep.read,
+        write: nativeResult.sleep.write,
       };
     }
 
@@ -54,19 +55,22 @@ export class HealthConnectAdapter implements PlatformAdapter {
   }
 
   async getPermissionStatus(): Promise<FullPermissionStatus> {
-    // TODO: Call native module to get permission status
-    // await NativeModules.HealthXAndroid.getPermissionStatus()
-    return {
-      sleep: {
-        read: 'not_determined',
-        write: 'not_determined',
-      },
-    };
+    const nativeResult = await NativeHealthX.getPermissionStatus();
+
+    const result: FullPermissionStatus = {};
+
+    if (nativeResult.sleep) {
+      result.sleep = {
+        read: nativeResult.sleep.read as PermissionStatus,
+        write: nativeResult.sleep.write as PermissionStatus,
+      };
+    }
+
+    return result;
   }
 
   async openHealthSettings(): Promise<void> {
-    // TODO: Call native module to open Health Connect app
-    // await NativeModules.HealthXAndroid.openHealthConnectSettings()
+    await NativeHealthX.openHealthSettings();
   }
 
   getSleepAdapter(): SleepAdapter {

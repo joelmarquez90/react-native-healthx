@@ -9,8 +9,10 @@ import type {
   PermissionRequest,
   PermissionResult,
   FullPermissionStatus,
+  PermissionStatus,
 } from '../../types';
 import type { PlatformAdapter, SleepAdapter } from '../types';
+import { NativeHealthX } from '../../NativeHealthX';
 import { HealthKitSleepAdapter } from './HealthKitSleepAdapter';
 
 export class HealthKitAdapter implements PlatformAdapter {
@@ -18,33 +20,34 @@ export class HealthKitAdapter implements PlatformAdapter {
   private _sleepAdapter: SleepAdapter | null = null;
 
   async checkAvailability(): Promise<AvailabilityStatus> {
-    // TODO: Call native module to check HealthKit availability
-    // NativeModules.HealthXiOS.isAvailable()
+    const result = await NativeHealthX.isAvailable();
     return {
-      isAvailable: true,
-      message: 'HealthKit is available',
+      isAvailable: result.isAvailable,
+      message: result.message,
+      reason: result.reason as AvailabilityStatus['reason'],
     };
   }
 
   async initialize(): Promise<boolean> {
-    // TODO: Initialize native HealthKit module
-    // await NativeModules.HealthXiOS.initialize()
-    return true;
+    // HealthKit doesn't require explicit initialization
+    // Just verify availability
+    const availability = await this.checkAvailability();
+    return availability.isAvailable;
   }
 
   async requestPermissions(
     request: PermissionRequest
   ): Promise<PermissionResult> {
-    // TODO: Call native module to request HealthKit permissions
-    // await NativeModules.HealthXiOS.requestPermissions(request)
+    const nativeResult = await NativeHealthX.requestPermissions({
+      sleep: request.sleep,
+    });
 
     const result: PermissionResult = {};
 
-    if (request.sleep) {
-      // Note: iOS doesn't support writing sleep data through this API
+    if (nativeResult.sleep) {
       result.sleep = {
-        read: request.sleep.read ?? false,
-        write: false, // Always false for iOS
+        read: nativeResult.sleep.read,
+        write: false, // iOS doesn't support sleep write
       };
     }
 
@@ -52,19 +55,22 @@ export class HealthKitAdapter implements PlatformAdapter {
   }
 
   async getPermissionStatus(): Promise<FullPermissionStatus> {
-    // TODO: Call native module to get permission status
-    // await NativeModules.HealthXiOS.getPermissionStatus()
-    return {
-      sleep: {
-        read: 'not_determined',
+    const nativeResult = await NativeHealthX.getPermissionStatus();
+
+    const result: FullPermissionStatus = {};
+
+    if (nativeResult.sleep) {
+      result.sleep = {
+        read: nativeResult.sleep.read as PermissionStatus,
         write: 'denied', // iOS doesn't support sleep write
-      },
-    };
+      };
+    }
+
+    return result;
   }
 
   async openHealthSettings(): Promise<void> {
-    // TODO: Call native module to open Health app
-    // await NativeModules.HealthXiOS.openHealthSettings()
+    await NativeHealthX.openHealthSettings();
   }
 
   getSleepAdapter(): SleepAdapter {

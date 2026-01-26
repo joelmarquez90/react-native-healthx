@@ -16,6 +16,7 @@ import type {
 } from '../../types';
 import { SLEEP_STAGE_MAP } from '../../types';
 import type { SleepAdapter } from '../types';
+import { NativeHealthX } from '../../NativeHealthX';
 
 /**
  * Raw sleep sample from HealthKit
@@ -24,20 +25,24 @@ interface HealthKitSleepSample {
   id: string;
   startDate: string;
   endDate: string;
-  value: string; // 'INBED' | 'ASLEEP' | 'CORE' | 'DEEP' | 'REM' | 'AWAKE' | 'UNKNOWN'
+  value: string;
   sourceName: string;
   sourceId: string;
 }
 
 export class HealthKitSleepAdapter implements SleepAdapter {
   async getSessions(options: GetSleepSessionsOptions): Promise<SleepSession[]> {
-    // TODO: Call native module
-    // const samples = await NativeModules.HealthXiOS.getSleepSamples(options)
+    if (!NativeHealthX.getSleepSamples) {
+      throw new Error('getSleepSamples not available on this platform');
+    }
 
-    // For now, return empty array (placeholder)
-    const samples: HealthKitSleepSample[] = [];
+    const samples = await NativeHealthX.getSleepSamples({
+      startDate: options.startDate,
+      endDate: options.endDate,
+      limit: options.limit,
+      ascending: options.ascending,
+    });
 
-    // Group samples into sessions and normalize
     return this._normalizeSleepSamples(samples);
   }
 
@@ -55,7 +60,9 @@ export class HealthKitSleepAdapter implements SleepAdapter {
     );
   }
 
-  async aggregate(options: AggregateSleepOptions): Promise<SleepAggregateResult> {
+  async aggregate(
+    options: AggregateSleepOptions
+  ): Promise<SleepAggregateResult> {
     // On iOS, we need to fetch all samples and aggregate in JavaScript
     const sessions = await this.getSessions({
       startDate: options.startDate,
@@ -80,7 +87,8 @@ export class HealthKitSleepAdapter implements SleepAdapter {
 
     // Sort samples by start time
     const sorted = [...samples].sort(
-      (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+      (a, b) =>
+        new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
     );
 
     // Group samples into sessions (samples within 30 min gap are same session)
@@ -144,7 +152,7 @@ export class HealthKitSleepAdapter implements SleepAdapter {
 
     return {
       metadata: {
-        id: first.id, // Use first sample's ID as session ID
+        id: first.id,
         source: {
           name: first.sourceName,
           bundleId: first.sourceId,
@@ -256,12 +264,12 @@ export class HealthKitSleepAdapter implements SleepAdapter {
         case 'day':
           key = date.toISOString().slice(0, 10);
           break;
-        case 'week':
-          // Get ISO week number
+        case 'week': {
           const weekStart = new Date(date);
           weekStart.setDate(date.getDate() - date.getDay());
           key = weekStart.toISOString().slice(0, 10);
           break;
+        }
         case 'month':
           key = date.toISOString().slice(0, 7);
           break;
@@ -270,7 +278,7 @@ export class HealthKitSleepAdapter implements SleepAdapter {
       if (!groups[key]) {
         groups[key] = [];
       }
-      groups[key].push(session);
+      groups[key]!.push(session);
     }
 
     return groups;
