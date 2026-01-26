@@ -4,6 +4,7 @@ Unified cross-platform health data API for React Native. Access iOS HealthKit an
 
 [![npm version](https://badge.fury.io/js/react-native-healthx.svg)](https://badge.fury.io/js/react-native-healthx)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/joelmarquez90/react-native-healthx/actions/workflows/ci.yml/badge.svg)](https://github.com/joelmarquez90/react-native-healthx/actions/workflows/ci.yml)
 
 ## Features
 
@@ -12,6 +13,7 @@ Unified cross-platform health data API for React Native. Access iOS HealthKit an
 - **Sleep Data**: Read sleep sessions, stages, and aggregated statistics
 - **Promise-based**: Modern async/await API
 - **Platform-aware**: Gracefully handles platform differences
+- **Expo Support**: Config plugin for automatic native configuration
 
 ## Platform Support
 
@@ -30,10 +32,48 @@ npm install react-native-healthx
 yarn add react-native-healthx
 ```
 
-### iOS Setup
+## Setup
 
-1. Enable HealthKit capability in Xcode
-2. Add to `Info.plist`:
+### Expo (Recommended)
+
+If you're using Expo, add the plugin to your `app.json` or `app.config.js`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "react-native-healthx",
+        {
+          "healthSharePermission": "Allow $(PRODUCT_NAME) to read your sleep data",
+          "healthUpdatePermission": "Allow $(PRODUCT_NAME) to save your sleep data"
+        }
+      ]
+    ]
+  }
+}
+```
+
+Then run prebuild to generate native code:
+
+```bash
+npx expo prebuild
+```
+
+The plugin automatically configures:
+- **iOS**: HealthKit entitlements and Info.plist permissions
+- **Android**: Health Connect permissions and intent filters in AndroidManifest.xml
+
+### Manual Setup (Bare React Native)
+
+<details>
+<summary>iOS Setup</summary>
+
+1. Enable HealthKit capability in Xcode:
+   - Open your project in Xcode
+   - Select your target → Signing & Capabilities → + Capability → HealthKit
+
+2. Add to `ios/YourApp/Info.plist`:
 
 ```xml
 <key>NSHealthShareUsageDescription</key>
@@ -42,17 +82,50 @@ yarn add react-native-healthx
 <string>We need to save your sleep data.</string>
 ```
 
-### Android Setup
+3. Install pods:
 
-1. Ensure minimum SDK is 26 (Android 8.0)
-2. Add to `AndroidManifest.xml`:
-
-```xml
-<uses-permission android:name="android.permission.health.READ_SLEEP" />
-<uses-permission android:name="android.permission.health.WRITE_SLEEP" />
+```bash
+cd ios && pod install
 ```
 
-3. Health Connect app must be installed (or Android 14+)
+</details>
+
+<details>
+<summary>Android Setup</summary>
+
+1. Ensure minimum SDK is 26 in `android/build.gradle`:
+
+```gradle
+minSdkVersion = 26
+```
+
+2. Add to `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<manifest>
+    <!-- Health Connect Permissions -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
+
+    <!-- Health Connect Query -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+
+    <application>
+        <!-- Add intent filter to main activity -->
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+```
+
+3. Health Connect app must be installed (comes pre-installed on Android 14+)
+
+</details>
 
 ## Quick Start
 
@@ -253,13 +326,17 @@ type SleepStageType =
 ## Roadmap
 
 - [x] Sleep data (read)
-- [ ] Sleep data (write - Android)
-- [ ] Aggregation (native Android, JS fallback iOS)
+- [x] Sleep data (write - Android)
+- [x] Aggregation (native Android, JS fallback iOS)
+- [x] Expo config plugin
 - [ ] Steps data
 - [ ] Heart rate data
 - [ ] Workout data
 - [ ] Background observers
-- [ ] Expo config plugin
+
+## Documentation
+
+For detailed documentation, visit [react-native-healthx.github.io](https://joelmarquez90.github.io/react-native-healthx-docs/)
 
 ## Contributing
 
