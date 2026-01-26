@@ -154,6 +154,30 @@ const stats = await HealthX.sleep.aggregate({
 });
 ```
 
+## Example App
+
+Check out the [example app](./example) for a complete working demonstration of all features:
+
+```bash
+cd example
+npm install
+
+# iOS (requires physical device)
+npx expo prebuild --platform ios
+npx expo run:ios --device
+
+# Android
+npx expo prebuild --platform android
+npx expo run:android
+```
+
+The example app demonstrates:
+- Initialization and availability checking
+- Permission request flow
+- Reading sleep sessions with stages
+- Sleep statistics aggregation
+- Writing sleep data (Android only)
+
 ## API Reference
 
 ### Initialization
