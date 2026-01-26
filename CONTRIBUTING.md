@@ -87,7 +87,7 @@ graph TB
 
 ```bash
 # Clone the repository
-git clone https://github.com/jbiscione/react-native-healthx.git
+git clone https://github.com/joelmarquez90/react-native-healthx.git
 cd react-native-healthx
 
 # Install dependencies
@@ -379,7 +379,7 @@ How was this tested?
 
 ## Questions?
 
-- Open an [issue](https://github.com/jbiscione/react-native-healthx/issues)
-- Start a [discussion](https://github.com/jbiscione/react-native-healthx/discussions)
+- Open an [issue](https://github.com/joelmarquez90/react-native-healthx/issues)
+- Start a [discussion](https://github.com/joelmarquez90/react-native-healthx/discussions)
 
 Thank you for contributing!

@@ -48,18 +48,19 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jbiscione/react-native-healthx.git"
+    "url": "git+https://github.com/joelmarquez90/react-native-healthx.git"
   },
-  "author": "Joel Biscione <joel@todorugby.com> (https://github.com/jbiscione)",
+  "author": "Joel Biscione <joel@todorugby.com> (https://github.com/joelmarquez90)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/jbiscione/react-native-healthx/issues"
+    "url": "https://github.com/joelmarquez90/react-native-healthx/issues"
   },
-  "homepage": "https://github.com/jbiscione/react-native-healthx#readme",
+  "homepage": "https://github.com/joelmarquez90/react-native-healthx#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
+    "@babel/preset-typescript": "^7.23.3",
     "@commitlint/config-conventional": "^18.4.3",
     "@evilmartians/lefthook": "^1.5.5",
     "@react-native/eslint-config": "^0.74.0",
@@ -92,6 +93,24 @@
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/"
+    ],
+    "testPathIgnorePatterns": [
+      "<rootDir>/example/",
+      "<rootDir>/lib/"
+    ],
+    "transformIgnorePatterns": [
+      "node_modules/(?!(react-native|@react-native)/)"
+    ],
+    "moduleFileExtensions": [
+      "ts",
+      "tsx",
+      "js",
+      "jsx",
+      "json"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.{ts,tsx}",
+      "!src/**/*.d.ts"
     ]
   },
   "commitlint": {
