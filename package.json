@@ -4,7 +4,7 @@
   "description": "Unified cross-platform health data API for React Native (iOS HealthKit + Android Health Connect)",
   "main": "lib/commonjs/index",
   "module": "lib/module/index",
-  "types": "lib/typescript/src/index.d.ts",
+  "types": "lib/typescript/index.d.ts",
   "react-native": "src/index",
   "source": "src/index",
   "files": [
