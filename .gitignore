@@ -6,8 +6,13 @@ node_modules/
 npm-debug.log
 yarn-error.log
 
+# Yarn
+.yarn/cache/
+.yarn/install-state.gz
+
 # Build
 lib/
+plugin/build/
 
 # Xcode
 ios/build/
