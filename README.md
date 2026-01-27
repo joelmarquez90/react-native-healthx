@@ -34,9 +34,15 @@ yarn add react-native-healthx
 
 ## Setup
 
-### Expo (Recommended)
+### Expo Managed Workflow (Recommended)
 
-If you're using Expo, add the plugin to your `app.json` or `app.config.js`:
+For Expo projects, install the library:
+
+```bash
+npx expo install react-native-healthx
+```
+
+Configure your `app.json` or `app.config.ts` to use the plugin:
 
 ```json
 {
@@ -45,8 +51,10 @@ If you're using Expo, add the plugin to your `app.json` or `app.config.js`:
       [
         "react-native-healthx",
         {
-          "healthSharePermission": "Allow $(PRODUCT_NAME) to read your sleep data",
-          "healthUpdatePermission": "Allow $(PRODUCT_NAME) to save your sleep data"
+          "healthPermissions": ["READ_SLEEP", "WRITE_SLEEP"],
+          "NSHealthShareUsageDescription": "This app needs access to your health data to provide sleep insights.",
+          "NSHealthUpdateUsageDescription": "This app needs to save your health data to track your progress.",
+          "enableBackgroundDelivery": false
         }
       ]
     ]
@@ -54,15 +62,45 @@ If you're using Expo, add the plugin to your `app.json` or `app.config.js`:
 }
 ```
 
-Then run prebuild to generate native code:
+#### Plugin Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `healthPermissions` | `string[]` | `["READ_SLEEP", "WRITE_SLEEP"]` | Android Health Connect permissions |
+| `NSHealthShareUsageDescription` | `string` | Default message | iOS permission for reading health data |
+| `NSHealthUpdateUsageDescription` | `string` | Default message | iOS permission for writing health data |
+| `enableBackgroundDelivery` | `boolean` | `false` | Enable HealthKit background delivery on iOS |
+
+**Available health permissions:**
+- `READ_SLEEP`, `WRITE_SLEEP`
+- `READ_STEPS`, `WRITE_STEPS`
+- `READ_DISTANCE`, `WRITE_DISTANCE`
+- `READ_HEART_RATE`, `WRITE_HEART_RATE`
+- `READ_ACTIVE_CALORIES_BURNED`, `WRITE_ACTIVE_CALORIES_BURNED`
+- `READ_TOTAL_CALORIES_BURNED`, `WRITE_TOTAL_CALORIES_BURNED`
+- `READ_EXERCISE`, `WRITE_EXERCISE`
+
+Then prebuild the project:
 
 ```bash
 npx expo prebuild
 ```
 
 The plugin automatically configures:
-- **iOS**: HealthKit entitlements and Info.plist permissions
-- **Android**: Health Connect permissions and intent filters in AndroidManifest.xml
+- **iOS**: HealthKit entitlements, Info.plist permissions, and UIRequiredDeviceCapabilities
+- **Android**: Health Connect permissions, queries, and permission activities in AndroidManifest.xml
+
+#### iOS: Enable HealthKit in Apple Developer Portal
+
+For iOS apps, you must also enable HealthKit in the Apple Developer Portal:
+
+1. Go to [Apple Developer Portal - Identifiers](https://developer.apple.com/account/resources/identifiers/list)
+2. Select your App ID (e.g., `com.yourcompany.yourapp`)
+3. Scroll to **Capabilities** and enable **HealthKit**
+4. Save your changes
+5. Regenerate your provisioning profile or let Xcode do it automatically when you build
+
+> **Note**: If you skip this step, your app will crash on launch with a signing error related to HealthKit entitlements.
 
 ### Manual Setup (Bare React Native)
 
