@@ -9,6 +9,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -314,6 +315,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                 val response = client.readRecords(request)
                 val results = Arguments.createArray()
                 response.records.take(limit).forEach { record ->
+                    val recordingMethod = record.metadata.recordingMethod
                     val sessionMap = Arguments.createMap().apply {
                         putString("id", record.metadata.id)
                         putInt("exerciseType", record.exerciseType)
@@ -324,7 +326,13 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                             "durationSeconds",
                             java.time.Duration.between(record.startTime, record.endTime).seconds.toDouble()
                         )
-                        putString("recordingMethod", recordingMethodToString(record.metadata.recordingMethod))
+                        putString("recordingMethod", recordingMethodToString(recordingMethod))
+                        if (
+                            recordingMethod != Metadata.RECORDING_METHOD_MANUAL_ENTRY &&
+                            record.metadata.device?.type == Device.TYPE_WATCH
+                        ) {
+                            putString("deviceType", "WATCH")
+                        }
                     }
                     results.pushMap(sessionMap)
                 }

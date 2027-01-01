@@ -14,7 +14,7 @@
 | Workout sessions | Read | Read |
 | Sleep aggregation | JavaScript | Native records with a JavaScript fallback |
 
-Workout reads return a normalized `type`, ISO 8601 start and end dates, duration in seconds, and a recording method. HealthX does not upload data or grant access to a club. The host app decides what the user shares.
+Workout reads return a normalized `type`, ISO 8601 start and end dates, duration in seconds, a recording method, and (when the provider explicitly identifies a watch) `deviceType: 'WATCH'`. HealthX does not upload data or grant access to a club. The host app decides what the user shares.
 
 ## Requirements
 
@@ -126,6 +126,7 @@ Sleep writes and deletes are supported by Health Connect. HealthKit sleep analys
 
 ```ts
 type WorkoutRecordingMethod = 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN'
+type WorkoutDeviceType = 'WATCH'
 
 type WorkoutSession = {
   id: string
@@ -134,10 +135,13 @@ type WorkoutSession = {
   endDate: string
   durationSeconds: number
   recordingMethod: WorkoutRecordingMethod
+  deviceType?: WorkoutDeviceType
 }
 ```
 
 HealthKit uses workout metadata where available. Health Connect uses record metadata and reports `UNKNOWN` when the platform cannot identify how the record was entered. An imported record is evidence of a recorded activity. It is not proof of presence at a particular venue.
+
+`deviceType` is omitted unless HealthKit reports a source revision product type beginning with `Watch`, or Health Connect reports `Metadata.device.type` as `Device.TYPE_WATCH`. The library never derives it from an active or automatic recording method, a generic device, or a device model/identifier. Manual entry always takes priority and is never labeled as a watch. Missing `deviceType` means only that the provider did not expose explicit watch metadata.
 
 ## Example app
 

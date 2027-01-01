@@ -112,6 +112,7 @@ export interface NativeHealthXInterface {
       endDate: string;
       durationSeconds: number;
       recordingMethod?: 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN';
+      deviceType?: 'WATCH';
     }>
   >;
 
@@ -129,6 +130,7 @@ export interface NativeHealthXInterface {
       endTime: string;
       durationSeconds: number;
       recordingMethod?: 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN';
+      deviceType?: 'WATCH';
     }>
   >;
 }

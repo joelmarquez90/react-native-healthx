@@ -13,6 +13,7 @@ interface NativeWorkoutSession {
   endDate: string;
   durationSeconds: number;
   recordingMethod?: WorkoutRecordingMethod;
+  deviceType?: 'WATCH';
 }
 
 export class HealthKitWorkoutAdapter implements WorkoutModule {
@@ -30,13 +31,20 @@ export class HealthKitWorkoutAdapter implements WorkoutModule {
       ascending: options.ascending,
     });
 
-    return samples.map((sample: NativeWorkoutSession) => ({
-      id: sample.id,
-      type: sample.workoutType,
-      startDate: sample.startDate,
-      endDate: sample.endDate,
-      durationSeconds: sample.durationSeconds,
-      recordingMethod: sample.recordingMethod ?? 'UNKNOWN',
-    }));
+    return samples.map((sample: NativeWorkoutSession) => {
+      const recordingMethod = sample.recordingMethod ?? 'UNKNOWN';
+
+      return {
+        id: sample.id,
+        type: sample.workoutType,
+        startDate: sample.startDate,
+        endDate: sample.endDate,
+        durationSeconds: sample.durationSeconds,
+        recordingMethod,
+        ...(recordingMethod !== 'MANUAL' && sample.deviceType === 'WATCH'
+          ? { deviceType: 'WATCH' as const }
+          : {}),
+      };
+    });
   }
 }

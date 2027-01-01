@@ -320,7 +320,7 @@ class HealthX: NSObject {
             recordingMethod = "ACTIVE"
         }
 
-        return [
+        var result: [String: Any] = [
             "id": workout.uuid.uuidString,
             "workoutType": workoutActivityTypeToString(workout.workoutActivityType),
             "startDate": iso8601String(workout.startDate),
@@ -328,6 +328,17 @@ class HealthX: NSObject {
             "durationSeconds": workout.duration,
             "recordingMethod": recordingMethod
         ]
+
+        // HealthKit only identifies a watch through the source revision's
+        // product type. Do not infer it from the recording method or from the
+        // presence of another device field, and never override manual entry.
+        if recordingMethod != "MANUAL",
+           let productType = workout.sourceRevision.productType,
+           productType.hasPrefix("Watch") {
+            result["deviceType"] = "WATCH"
+        }
+
+        return result
     }
 
     private func iso8601String(_ date: Date) -> String {

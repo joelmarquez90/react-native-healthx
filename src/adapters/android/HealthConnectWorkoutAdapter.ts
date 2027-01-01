@@ -13,6 +13,7 @@ interface NativeWorkoutSession {
   endTime: string;
   durationSeconds: number;
   recordingMethod?: WorkoutSession['recordingMethod'];
+  deviceType?: 'WATCH';
 }
 
 export class HealthConnectWorkoutAdapter implements WorkoutModule {
@@ -30,15 +31,22 @@ export class HealthConnectWorkoutAdapter implements WorkoutModule {
       ascending: options.ascending,
     });
 
-    return sessions.map((session: NativeWorkoutSession) => ({
-      id: session.id,
-      // Native code normalizes known Health Connect constants. Keep an
-      // explicit fallback for records introduced by newer providers.
-      type: session.workoutType ?? `EXERCISE_${session.exerciseType}`,
-      startDate: session.startTime,
-      endDate: session.endTime,
-      durationSeconds: session.durationSeconds,
-      recordingMethod: session.recordingMethod ?? 'UNKNOWN',
-    }));
+    return sessions.map((session: NativeWorkoutSession) => {
+      const recordingMethod = session.recordingMethod ?? 'UNKNOWN';
+
+      return {
+        id: session.id,
+        // Native code normalizes known Health Connect constants. Keep an
+        // explicit fallback for records introduced by newer providers.
+        type: session.workoutType ?? `EXERCISE_${session.exerciseType}`,
+        startDate: session.startTime,
+        endDate: session.endTime,
+        durationSeconds: session.durationSeconds,
+        recordingMethod,
+        ...(recordingMethod !== 'MANUAL' && session.deviceType === 'WATCH'
+          ? { deviceType: 'WATCH' as const }
+          : {}),
+      };
+    });
   }
 }
