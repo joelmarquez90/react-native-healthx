@@ -14,10 +14,12 @@ import type {
 import type { PlatformAdapter, SleepAdapter } from '../types';
 import { NativeHealthX } from '../../NativeHealthX';
 import { HealthKitSleepAdapter } from './HealthKitSleepAdapter';
+import { HealthKitWorkoutAdapter } from './HealthKitWorkoutAdapter';
 
 export class HealthKitAdapter implements PlatformAdapter {
   readonly platform = 'ios' as const;
   private _sleepAdapter: SleepAdapter | null = null;
+  private _workoutAdapter: HealthKitWorkoutAdapter | null = null;
 
   async checkAvailability(): Promise<AvailabilityStatus> {
     const result = await NativeHealthX.isAvailable();
@@ -38,9 +40,15 @@ export class HealthKitAdapter implements PlatformAdapter {
   async requestPermissions(
     request: PermissionRequest
   ): Promise<PermissionResult> {
-    const nativeResult = await NativeHealthX.requestPermissions({
-      sleep: request.sleep,
-    });
+    const permissions: Parameters<typeof NativeHealthX.requestPermissions>[0] =
+      {};
+    if (request.sleep) permissions.sleep = request.sleep;
+    if (request.workouts) {
+      // HealthKit workouts are read-only through this package. Do not pass a
+      // write request to the native bridge at all.
+      permissions.workouts = { read: request.workouts.read };
+    }
+    const nativeResult = await NativeHealthX.requestPermissions(permissions);
 
     const result: PermissionResult = {};
 
@@ -48,6 +56,13 @@ export class HealthKitAdapter implements PlatformAdapter {
       result.sleep = {
         read: nativeResult.sleep.read,
         write: false, // iOS doesn't support sleep write
+      };
+    }
+
+    if (nativeResult.workouts) {
+      result.workouts = {
+        read: nativeResult.workouts.read,
+        write: false,
       };
     }
 
@@ -66,6 +81,13 @@ export class HealthKitAdapter implements PlatformAdapter {
       };
     }
 
+    if (nativeResult.workouts) {
+      result.workouts = {
+        read: nativeResult.workouts.read as PermissionStatus,
+        write: 'denied',
+      };
+    }
+
     return result;
   }
 
@@ -78,5 +100,12 @@ export class HealthKitAdapter implements PlatformAdapter {
       this._sleepAdapter = new HealthKitSleepAdapter();
     }
     return this._sleepAdapter;
+  }
+
+  getWorkoutAdapter(): HealthKitWorkoutAdapter {
+    if (!this._workoutAdapter) {
+      this._workoutAdapter = new HealthKitWorkoutAdapter();
+    }
+    return this._workoutAdapter;
   }
 }

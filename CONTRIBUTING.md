@@ -1,385 +1,65 @@
 # Contributing to react-native-healthx
 
-Thank you for your interest in contributing! This document outlines the architecture, development setup, and implementation plan.
+Thanks for helping maintain HealthX. The public repository contains only the reusable library. Keep application-specific club policy, account identifiers, fixtures, and private workspace tooling out of this repository.
 
-## Table of Contents
+## Development setup
 
-- [Architecture Overview](#architecture-overview)
-- [Development Setup](#development-setup)
-- [Implementation Plan](#implementation-plan)
-- [Code Style](#code-style)
-- [Testing](#testing)
-- [Pull Request Process](#pull-request-process)
-
----
-
-## Architecture Overview
-
-### Layer Diagram
-
-```mermaid
-graph TB
-    subgraph JS["JavaScript Layer"]
-        direction TB
-        HEALTHX["HealthX (Main API)<br/>• sleep: SleepModule<br/>• requestPermissions()<br/>• initialize()"]
-        TYPES["Types (TypeScript)<br/>• common.ts<br/>• permissions.ts<br/>• sleep.ts"]
-    end
-
-    subgraph ADAPT["Adapter Layer"]
-        direction TB
-        INTERFACE["PlatformAdapter (Interface)<br/>• checkAvailability()<br/>• initialize()<br/>• requestPermissions()<br/>• getSleepAdapter()"]
-
-        subgraph ADAPTERS[" "]
-            direction LR
-            IOS_ADAPT["HealthKitAdapter<br/>(iOS)<br/>└── HealthKitSleepAdapter"]
-            ANDROID_ADAPT["HealthConnectAdapter<br/>(Android)<br/>└── HealthConnectSleepAdapter"]
-        end
-    end
-
-    subgraph NATIVE["Native Layer"]
-        direction TB
-        subgraph IOS_NATIVE["iOS (Swift)"]
-            IOS_CODE["HealthX.swift<br/>SleepBridge.swift"]
-            HEALTHKIT["HealthKit Framework<br/>(Apple)"]
-        end
-
-        subgraph ANDROID_NATIVE["Android (Kotlin)"]
-            ANDROID_CODE["HealthXModule.kt<br/>SleepBridge.kt"]
-            HEALTHCONNECT["Health Connect SDK<br/>(Google)"]
-        end
-    end
-
-    HEALTHX --> TYPES
-    JS --> INTERFACE
-    INTERFACE --> IOS_ADAPT
-    INTERFACE --> ANDROID_ADAPT
-    IOS_ADAPT --> IOS_CODE
-    ANDROID_ADAPT --> ANDROID_CODE
-    IOS_CODE --> HEALTHKIT
-    ANDROID_CODE --> HEALTHCONNECT
-
-    style JS fill:#e1f5fe
-    style ADAPT fill:#f3e5f5
-    style NATIVE fill:#e8f5e9
-```
-
-### Key Design Decisions
-
-1. **Unified Types**: All platform-specific data is normalized to common types
-2. **Adapter Pattern**: Platform-specific code isolated in adapters
-3. **Promise-based API**: Modern async/await for all operations
-4. **TypeScript First**: Comprehensive types for all public APIs
-5. **Graceful Degradation**: Handle platform limitations (e.g., iOS no-write)
-
----
-
-## Development Setup
-
-### Prerequisites
-
-- Node.js 18+
-- Yarn 3.x
-- Xcode 15+ (for iOS development)
-- Android Studio (for Android development)
-- React Native CLI
-
-### Setup Steps
+Use Node.js 22.22 or newer and npm 11.
 
 ```bash
-# Clone the repository
 git clone https://github.com/joelmarquez90/react-native-healthx.git
 cd react-native-healthx
-
-# Install dependencies
-yarn install
-
-# Build TypeScript
-yarn prepare
-
-# Run example app (iOS)
-cd example
-yarn ios
-
-# Run example app (Android)
-yarn android
+npm ci
+npm run build
 ```
 
-### Project Structure
-
-```
-react-native-healthx/
-├── src/                          # TypeScript source
-│   ├── index.ts                  # Main entry point
-│   ├── types/                    # Type definitions
-│   │   ├── common.ts
-│   │   ├── permissions.ts
-│   │   └── sleep.ts
-│   ├── modules/                  # Feature modules (future)
-│   │   └── sleep/
-│   └── adapters/                 # Platform adapters
-│       ├── types.ts
-│       ├── ios/
-│       │   ├── HealthKitAdapter.ts
-│       │   └── HealthKitSleepAdapter.ts
-│       └── android/
-│           ├── HealthConnectAdapter.ts
-│           └── HealthConnectSleepAdapter.ts
-├── ios/                          # Native iOS code
-│   ├── HealthX.swift
-│   ├── SleepBridge.swift
-│   └── HealthX.xcodeproj
-├── android/                      # Native Android code
-│   ├── src/main/java/.../
-│   │   ├── HealthXModule.kt
-│   │   └── sleep/
-│   └── build.gradle
-├── example/                      # Example app
-├── docs/                         # Documentation
-└── __tests__/                    # Tests
-```
-
----
-
-## Implementation Plan
-
-### Phase 1: Foundation (Current)
-
-- [x] Project structure setup
-- [x] TypeScript configuration
-- [x] Type definitions (common, permissions, sleep)
-- [x] Adapter interfaces
-- [x] JavaScript adapter stubs
-- [ ] Native module skeleton (iOS)
-- [ ] Native module skeleton (Android)
-
-### Phase 2: iOS HealthKit Integration
-
-**Files to create/modify:**
-
-1. `ios/HealthX.swift` - Main native module
-2. `ios/SleepBridge.swift` - Sleep-specific bridge
-3. `ios/HealthX.xcodeproj` - Xcode project
-4. `RNHealthX.podspec` - CocoaPods spec
-
-**Implementation tasks:**
-
-```
-[ ] Create Swift native module with @objc bridge
-[ ] Implement HealthKit availability check
-[ ] Implement permission request flow
-[ ] Implement getSleepSamples query
-[ ] Normalize HealthKit samples to unified format
-[ ] Handle iOS 16+ sleep stages (CORE, DEEP, REM, AWAKE)
-[ ] Implement JS-based aggregation for iOS
-[ ] Test on physical device (HealthKit requires real device)
-```
-
-**Key code (Swift):**
-
-```swift
-@objc(HealthX)
-class HealthX: NSObject {
-    private let healthStore = HKHealthStore()
-
-    @objc func isAvailable(_ resolve: @escaping RCTPromiseResolveBlock,
-                          reject: @escaping RCTPromiseRejectBlock) {
-        resolve(HKHealthStore.isHealthDataAvailable())
-    }
-
-    @objc func getSleepSamples(_ options: NSDictionary,
-                               resolve: @escaping RCTPromiseResolveBlock,
-                               reject: @escaping RCTPromiseRejectBlock) {
-        let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis)!
-        // ... query implementation
-    }
-}
-```
-
-### Phase 3: Android Health Connect Integration
-
-**Files to create/modify:**
-
-1. `android/src/main/java/.../HealthXModule.kt` - Main module
-2. `android/src/main/java/.../sleep/SleepBridge.kt` - Sleep bridge
-3. `android/build.gradle` - Dependencies
-
-**Implementation tasks:**
-
-```
-[ ] Create Kotlin native module
-[ ] Implement Health Connect SDK initialization
-[ ] Implement permission request with new permission model
-[ ] Implement readRecords for SleepSession
-[ ] Implement insertRecords for writing sleep
-[ ] Implement deleteRecords for removing sleep
-[ ] Implement native aggregation
-[ ] Normalize Health Connect data to unified format
-[ ] Support both old and new React Native architecture
-```
-
-**Key code (Kotlin):**
-
-```kotlin
-class HealthXModule(reactContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(reactContext) {
-
-    private val healthConnectClient by lazy {
-        HealthConnectClient.getOrCreate(reactContext)
-    }
-
-    @ReactMethod
-    fun getSleepSessions(options: ReadableMap, promise: Promise) {
-        scope.launch {
-            val response = healthConnectClient.readRecords(
-                ReadRecordsRequest(
-                    recordType = SleepSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(startTime, endTime)
-                )
-            )
-            promise.resolve(normalizeRecords(response.records))
-        }
-    }
-}
-```
-
-### Phase 4: Testing & Documentation
-
-```
-[ ] Unit tests for adapters (Jest)
-[ ] Integration tests with mocked native modules
-[ ] Example app with all features demonstrated
-[ ] API documentation (TypeDoc)
-[ ] Platform-specific setup guides
-[ ] Troubleshooting guide
-```
-
-### Phase 5: Release & Maintenance
-
-```
-[ ] CI/CD with GitHub Actions
-[ ] Automated npm publishing
-[ ] Expo config plugin
-[ ] Changelog automation
-[ ] Issue templates
-```
-
----
-
-## Code Style
-
-### TypeScript
-
-- Use strict mode
-- Explicit return types for public functions
-- Use interfaces over types for object shapes
-- Document public APIs with TSDoc
-
-```typescript
-/**
- * Get sleep sessions within a time range
- * @param options - Query options including date range
- * @returns Array of normalized sleep sessions
- */
-async getSessions(options: GetSleepSessionsOptions): Promise<SleepSession[]>
-```
-
-### Native Code (iOS)
-
-- Use Swift (not Objective-C) for new code
-- Follow Apple's Swift API Design Guidelines
-- Use async/await where possible (iOS 15+)
-
-### Native Code (Android)
-
-- Use Kotlin (not Java)
-- Use coroutines for async operations
-- Follow Android Kotlin style guide
-
-### Commits
-
-Follow [Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-feat: add sleep aggregation for iOS
-fix: handle empty sleep stages array
-docs: update README with Android setup
-chore: upgrade Health Connect SDK to 1.1.0
-```
-
----
-
-## Testing
-
-### Unit Tests
+Run the quality checks before opening a pull request.
 
 ```bash
-# Run all tests
-yarn test
-
-# Run with coverage
-yarn test --coverage
-
-# Watch mode
-yarn test --watch
+npm run typecheck
+npm run lint
+npm test
+npm pack --dry-run
 ```
 
-### Manual Testing
+The `example` app uses Expo SDK 58 and React Native 0.88. Generate its native project only when you need a platform check.
 
-Sleep data requires physical devices:
-
-- **iOS**: HealthKit is not available in simulator
-- **Android**: Health Connect can be tested in emulator with Health Connect test app
-
-### Test Checklist
-
-Before submitting a PR:
-
-- [ ] TypeScript compiles without errors (`yarn typecheck`)
-- [ ] ESLint passes (`yarn lint`)
-- [ ] Unit tests pass (`yarn test`)
-- [ ] Example app builds for iOS
-- [ ] Example app builds for Android
-- [ ] Manual testing on physical device (if native changes)
-
----
-
-## Pull Request Process
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feat/my-feature`)
-3. **Implement** your changes with tests
-4. **Ensure** all checks pass
-5. **Submit** PR with clear description
-6. **Address** review feedback
-7. **Merge** after approval
-
-### PR Template
-
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-How was this tested?
-
-## Checklist
-- [ ] TypeScript compiles
-- [ ] Tests pass
-- [ ] Documentation updated
-- [ ] Example app works
+```bash
+npx expo prebuild --clean
+npx expo run:ios
+npx expo run:android
 ```
 
----
+HealthKit requires a physical iPhone for meaningful workout data. Android checks require a device or emulator with Health Connect. Native changes need a fresh development build.
 
-## Questions?
+## Repository structure
 
-- Open an [issue](https://github.com/joelmarquez90/react-native-healthx/issues)
-- Start a [discussion](https://github.com/joelmarquez90/react-native-healthx/discussions)
+- `src/` contains the public TypeScript API and platform adapters.
+- `ios/` contains the HealthKit bridge.
+- `android/` contains the Health Connect bridge.
+- `plugin/src/` contains the typed Expo config plugin.
+- `plugin/index.js` and `app.plugin.js` keep Expo prebuild usable from a GitHub or npm tarball before generated output exists.
+- `example/` demonstrates the API on Expo.
+- `__tests__/` contains the JavaScript contract tests.
 
-Thank you for contributing!
+## Changes
+
+Keep the public data model platform-neutral. Add a type and a test when a new native field is exposed. Normalize platform-specific identifiers in the adapter layer. Request only the permissions required by the feature. Keep raw health data out of logs, analytics, examples, and test snapshots.
+
+The config plugin must be idempotent. Run it twice in a clean Expo project and verify that permissions and queries are not duplicated. It must not make HealthKit a required device capability. Host applications own their Health Connect privacy rationale and activity declarations.
+
+Use a focused test for each accepted behavior and each permission denial or unavailable-platform path. Treat a native-only check as unverified when no device is available and state that limitation in the pull request.
+
+## Pull requests
+
+Use a short imperative title and include the user-visible behavior, platform coverage, and verification commands. Include generated declaration output only when the package release process requires it. Do not commit `node_modules`, native example projects, coverage, or build output.
+
+Breaking changes need a migration note and a version bump decision. Keep the package installable from a pinned Git commit and from its published npm tarball.
+
+## Releases
+
+Releases are prepared by the maintainers. A release updates the package version, changelog, generated build output, GitHub release, and npm publication together. Do not publish from a pull request or from an unreviewed working tree.
+
+## License
+
+By contributing, you agree that your work is licensed under the MIT license in [LICENSE](LICENSE).

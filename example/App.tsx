@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import HealthX, {
   type SleepSession,
-  type SleepAggregation,
-  type PermissionStatus,
+  type SleepAggregateResult,
+  type FullPermissionStatus,
+  type WorkoutSession,
 } from 'react-native-healthx';
 
 type LogEntry = {
@@ -27,9 +28,10 @@ type LogEntry = {
 export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
+  const [permissionStatus, setPermissionStatus] = useState<FullPermissionStatus | null>(null);
   const [sleepSessions, setSleepSessions] = useState<SleepSession[]>([]);
-  const [aggregation, setAggregation] = useState<SleepAggregation | null>(null);
+  const [aggregation, setAggregation] = useState<SleepAggregateResult | null>(null);
+  const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const addLog = useCallback((type: LogEntry['type'], message: string) => {
@@ -44,10 +46,10 @@ export default function App() {
   const handleCheckAvailability = async () => {
     setIsLoading(true);
     try {
-      const available = await HealthX.isAvailable();
-      addLog('info', `Health data available: ${available}`);
+      const available = await HealthX.checkAvailability();
+      addLog('info', `Health data available: ${available.isAvailable}`);
 
-      if (!available) {
+      if (!available.isAvailable) {
         Alert.alert(
           'Not Available',
           Platform.OS === 'ios'
@@ -82,9 +84,9 @@ export default function App() {
   const handleCheckPermissions = async () => {
     setIsLoading(true);
     try {
-      const status = await HealthX.checkPermissions(['sleep']);
+      const status = await HealthX.getPermissionStatus();
       setPermissionStatus(status);
-      addLog('info', `Permissions - Read: ${status.read}, Write: ${status.write}`);
+      addLog('info', 'Checked the available read permission status.');
     } catch (error) {
       addLog('error', `Check permissions error: ${error}`);
     } finally {
@@ -95,10 +97,10 @@ export default function App() {
   const handleRequestPermissions = async () => {
     setIsLoading(true);
     try {
-      addLog('info', 'Requesting sleep permissions...');
-      const status = await HealthX.requestPermissions(['sleep']);
-      setPermissionStatus(status);
-      addLog('success', `Permissions granted - Read: ${status.read}, Write: ${status.write}`);
+      addLog('info', 'Requesting read access to sleep and workouts...');
+      await HealthX.requestPermissions({ sleep: { read: true }, workouts: { read: true } });
+      setPermissionStatus(await HealthX.getPermissionStatus());
+      addLog('success', 'Permission request completed.');
     } catch (error) {
       addLog('error', `Request permissions error: ${error}`);
       Alert.alert('Error', `Failed to request permissions: ${error}`);
@@ -150,13 +152,14 @@ export default function App() {
 
       addLog('info', 'Fetching sleep aggregation...');
 
-      const agg = await HealthX.sleep.getAggregation({
+      const agg = await HealthX.sleep.aggregate({
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
       });
 
       setAggregation(agg);
-      addLog('success', `Aggregation: ${agg.totalSessions} sessions, avg ${Math.round(agg.averageDuration / 60)} min`);
+      const summary = agg.data[0];
+      addLog('success', `Aggregation: ${summary?.sessionCount ?? 0} sessions, ${Math.round((summary?.totalDuration ?? 0) / 60)} min`);
     } catch (error) {
       addLog('error', `Get aggregation error: ${error}`);
     } finally {
@@ -164,59 +167,23 @@ export default function App() {
     }
   };
 
-  const handleWriteSleepSession = async () => {
-    if (Platform.OS === 'ios') {
-      Alert.alert(
-        'Not Supported',
-        'Writing sleep data is not supported on iOS. Apple restricts third-party apps from writing sleep analysis data.'
-      );
-      return;
-    }
-
+  const handleGetWorkouts = async () => {
     setIsLoading(true);
     try {
-      // Create a sample sleep session (last night, 11pm to 7am)
       const endDate = new Date();
-      endDate.setHours(7, 0, 0, 0);
-
-      const startDate = new Date(endDate);
-      startDate.setDate(startDate.getDate() - 1);
-      startDate.setHours(23, 0, 0, 0);
-
-      addLog('info', 'Writing sample sleep session...');
-
-      await HealthX.sleep.writeSession({
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 7);
+      const sessions = await HealthX.workouts.getSessions({
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
-        stages: [
-          {
-            stage: 'AWAKE',
-            startDate: startDate.toISOString(),
-            endDate: new Date(startDate.getTime() + 15 * 60 * 1000).toISOString(), // 15 min
-          },
-          {
-            stage: 'LIGHT',
-            startDate: new Date(startDate.getTime() + 15 * 60 * 1000).toISOString(),
-            endDate: new Date(startDate.getTime() + 90 * 60 * 1000).toISOString(), // 75 min
-          },
-          {
-            stage: 'DEEP',
-            startDate: new Date(startDate.getTime() + 90 * 60 * 1000).toISOString(),
-            endDate: new Date(startDate.getTime() + 180 * 60 * 1000).toISOString(), // 90 min
-          },
-          {
-            stage: 'REM',
-            startDate: new Date(startDate.getTime() + 180 * 60 * 1000).toISOString(),
-            endDate: new Date(startDate.getTime() + 270 * 60 * 1000).toISOString(), // 90 min
-          },
-        ],
+        limit: 50,
+        ascending: false,
       });
-
-      addLog('success', 'Sleep session written successfully!');
-      Alert.alert('Success', 'Sleep session has been written to Health Connect.');
+      setWorkouts(sessions);
+      addLog('success', `Found ${sessions.length} workout session(s)`);
     } catch (error) {
-      addLog('error', `Write sleep session error: ${error}`);
-      Alert.alert('Error', `Failed to write sleep session: ${error}`);
+      addLog('error', `Get workouts error: ${error}`);
+      Alert.alert('Error', `Failed to get workouts: ${error}`);
     } finally {
       setIsLoading(false);
     }
@@ -224,9 +191,9 @@ export default function App() {
 
   // ==================== RENDER HELPERS ====================
 
-  const formatDuration = (minutes: number): string => {
-    const hours = Math.floor(minutes / 60);
-    const mins = Math.round(minutes % 60);
+  const formatDuration = (seconds: number): string => {
+    const hours = Math.floor(seconds / 3600);
+    const mins = Math.round((seconds % 3600) / 60);
     return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   };
 
@@ -261,7 +228,7 @@ export default function App() {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>HealthX Example</Text>
-          <Text style={styles.subtitle}>react-native-healthx v0.1.0</Text>
+          <Text style={styles.subtitle}>react-native-healthx v0.2.0</Text>
           <Text style={styles.platform}>{Platform.OS === 'ios' ? 'iOS HealthKit' : 'Android Health Connect'}</Text>
         </View>
 
@@ -294,8 +261,8 @@ export default function App() {
           {permissionStatus && (
             <View style={styles.statusBox}>
               <Text style={styles.statusText}>
-                Read: {permissionStatus.read ? 'Granted' : 'Denied'} |
-                Write: {permissionStatus.write ? 'Granted' : 'Denied'}
+                Sleep: {permissionStatus.sleep?.read ?? 'unknown'} |{' '}
+                Workouts: {permissionStatus.workouts?.read ?? 'unknown'}
               </Text>
             </View>
           )}
@@ -336,15 +303,6 @@ export default function App() {
               <Text style={styles.buttonText}>Get Stats</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={[styles.button, styles.buttonFullWidth, Platform.OS === 'ios' && styles.buttonDisabled]}
-            onPress={handleWriteSleepSession}
-            disabled={isLoading || !isInitialized || Platform.OS === 'ios'}
-          >
-            <Text style={styles.buttonText}>
-              Write Sample Session {Platform.OS === 'ios' ? '(iOS N/A)' : ''}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* Aggregation Display */}
@@ -353,15 +311,15 @@ export default function App() {
             <Text style={styles.sectionTitle}>Sleep Statistics (7 days)</Text>
             <View style={styles.statsGrid}>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{aggregation.totalSessions}</Text>
+                <Text style={styles.statValue}>{aggregation.data[0]?.sessionCount ?? 0}</Text>
                 <Text style={styles.statLabel}>Sessions</Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{formatDuration(aggregation.averageDuration)}</Text>
+                <Text style={styles.statValue}>{formatDuration(aggregation.data[0]?.averageDuration ?? aggregation.data[0]?.totalDuration ?? 0)}</Text>
                 <Text style={styles.statLabel}>Avg Duration</Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{formatDuration(aggregation.totalDuration)}</Text>
+                <Text style={styles.statValue}>{formatDuration(aggregation.data[0]?.totalDuration ?? 0)}</Text>
                 <Text style={styles.statLabel}>Total Sleep</Text>
               </View>
             </View>
@@ -373,15 +331,15 @@ export default function App() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Sleep Sessions</Text>
             {sleepSessions.map((session, index) => (
-              <View key={session.id || index} style={styles.sessionCard}>
+              <View key={session.metadata.id || index} style={styles.sessionCard}>
                 <View style={styles.sessionHeader}>
-                  <Text style={styles.sessionDate}>{formatDate(session.startDate)}</Text>
+                  <Text style={styles.sessionDate}>{formatDate(session.startTime)}</Text>
                   <Text style={styles.sessionDuration}>
                     {formatDuration(session.duration)}
                   </Text>
                 </View>
                 <Text style={styles.sessionTime}>
-                  {formatTime(session.startDate)} - {formatTime(session.endDate)}
+                  {formatTime(session.startTime)} - {formatTime(session.endTime)}
                 </Text>
                 {session.stages && session.stages.length > 0 && (
                   <View style={styles.stagesContainer}>
@@ -390,9 +348,9 @@ export default function App() {
                       {session.stages.slice(0, 5).map((stage, stageIndex) => (
                         <View
                           key={stageIndex}
-                          style={[styles.stageTag, { backgroundColor: getStageColor(stage.stage) }]}
+                          style={[styles.stageTag, { backgroundColor: getStageColor(stage.type) }]}
                         >
-                          <Text style={styles.stageText}>{stage.stage}</Text>
+                          <Text style={styles.stageText}>{stage.type}</Text>
                         </View>
                       ))}
                       {session.stages.length > 5 && (
@@ -405,6 +363,28 @@ export default function App() {
             ))}
           </View>
         )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>4. Workout Data</Text>
+          <TouchableOpacity
+            style={[styles.button, styles.buttonPrimary, styles.buttonFullWidth]}
+            onPress={handleGetWorkouts}
+            disabled={isLoading || !isInitialized}
+          >
+            <Text style={[styles.buttonText, styles.buttonTextPrimary]}>Get Workouts</Text>
+          </TouchableOpacity>
+          {workouts.map((workout) => (
+            <View key={workout.id} style={styles.sessionCard}>
+              <View style={styles.sessionHeader}>
+                <Text style={styles.sessionDate}>{workout.type}</Text>
+                <Text style={styles.sessionDuration}>{formatDuration(workout.durationSeconds)}</Text>
+              </View>
+              <Text style={styles.sessionTime}>
+                {formatTime(workout.startDate)} - {formatTime(workout.endDate)} · {workout.recordingMethod}
+              </Text>
+            </View>
+          ))}
+        </View>
 
         {/* Logs Section */}
         <View style={styles.section}>
@@ -628,7 +608,7 @@ const styles = StyleSheet.create({
     color: '#F87171',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',

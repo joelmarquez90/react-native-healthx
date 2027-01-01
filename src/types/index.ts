@@ -41,3 +41,12 @@ export type {
   SleepModule,
 } from './sleep';
 export { SLEEP_STAGE_MAP } from './sleep';
+
+// Workout types
+export type {
+  WorkoutRecordingMethod,
+  WorkoutDeviceType,
+  WorkoutSession,
+  GetWorkoutSessionsOptions,
+  WorkoutModule,
+} from './workout';

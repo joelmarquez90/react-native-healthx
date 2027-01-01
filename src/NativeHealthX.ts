@@ -24,12 +24,15 @@ export interface NativeHealthXInterface {
   // Permissions
   requestPermissions(permissions: {
     sleep?: { read?: boolean; write?: boolean };
+    workouts?: { read?: boolean; write?: boolean };
   }): Promise<{
     sleep?: { read: boolean; write: boolean };
+    workouts?: { read: boolean; write: boolean };
   }>;
 
   getPermissionStatus(): Promise<{
     sleep?: { read: string; write: string };
+    workouts?: { read: string; write: string };
   }>;
 
   openHealthSettings(): Promise<boolean>;
@@ -91,13 +94,45 @@ export interface NativeHealthXInterface {
 
   deleteSleepSession?(id: string): Promise<boolean>;
 
-  aggregateSleep?(options: {
-    startDate: string;
-    endDate?: string;
-  }): Promise<{
+  aggregateSleep?(options: { startDate: string; endDate?: string }): Promise<{
     SLEEP_DURATION_TOTAL: number;
     dataOrigins: string[];
   }>;
+
+  getWorkoutSamples?(options: {
+    startDate: string;
+    endDate?: string;
+    limit?: number;
+    ascending?: boolean;
+  }): Promise<
+    Array<{
+      id: string;
+      workoutType: string;
+      startDate: string;
+      endDate: string;
+      durationSeconds: number;
+      recordingMethod?: 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN';
+      deviceType?: 'WATCH';
+    }>
+  >;
+
+  getWorkoutSessions?(options: {
+    startDate: string;
+    endDate?: string;
+    limit?: number;
+    ascending?: boolean;
+  }): Promise<
+    Array<{
+      id: string;
+      exerciseType: number;
+      workoutType?: string;
+      startTime: string;
+      endTime: string;
+      durationSeconds: number;
+      recordingMethod?: 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN';
+      deviceType?: 'WATCH';
+    }>
+  >;
 }
 
 /**

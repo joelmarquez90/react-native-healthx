@@ -5,7 +5,7 @@
 /**
  * Available health data types that can be accessed
  */
-export type HealthDataType = 'sleep';
+export type HealthDataType = 'sleep' | 'workouts';
 
 /**
  * Access level for a specific health data type
@@ -34,7 +34,11 @@ export type PermissionResult = {
 /**
  * Current permission status
  */
-export type PermissionStatus = 'granted' | 'denied' | 'not_determined';
+export type PermissionStatus =
+  | 'granted'
+  | 'denied'
+  | 'not_determined'
+  | 'unknown';
 
 /**
  * Detailed permission status for a data type
@@ -69,6 +73,16 @@ export interface PermissionNotes {
       write: boolean;
     };
   };
+  workouts: {
+    ios: {
+      read: boolean;
+      write: boolean;
+    };
+    android: {
+      read: boolean;
+      write: boolean;
+    };
+  };
 }
 
 /**
@@ -83,6 +97,16 @@ export const PLATFORM_CAPABILITIES: PermissionNotes = {
     android: {
       read: true,
       write: true,
+    },
+  },
+  workouts: {
+    ios: {
+      read: true,
+      write: false,
+    },
+    android: {
+      read: true,
+      write: false,
     },
   },
 };

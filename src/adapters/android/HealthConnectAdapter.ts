@@ -14,10 +14,12 @@ import type {
 import type { PlatformAdapter, SleepAdapter } from '../types';
 import { NativeHealthX } from '../../NativeHealthX';
 import { HealthConnectSleepAdapter } from './HealthConnectSleepAdapter';
+import { HealthConnectWorkoutAdapter } from './HealthConnectWorkoutAdapter';
 
 export class HealthConnectAdapter implements PlatformAdapter {
   readonly platform = 'android' as const;
   private _sleepAdapter: SleepAdapter | null = null;
+  private _workoutAdapter: HealthConnectWorkoutAdapter | null = null;
 
   async checkAvailability(): Promise<AvailabilityStatus> {
     const result = await NativeHealthX.isAvailable();
@@ -38,9 +40,15 @@ export class HealthConnectAdapter implements PlatformAdapter {
   async requestPermissions(
     request: PermissionRequest
   ): Promise<PermissionResult> {
-    const nativeResult = await NativeHealthX.requestPermissions({
-      sleep: request.sleep,
-    });
+    const permissions: Parameters<typeof NativeHealthX.requestPermissions>[0] =
+      {};
+    if (request.sleep) permissions.sleep = request.sleep;
+    if (request.workouts) {
+      // ExerciseSessionRecord is read-only in this API. Keep write opt-ins
+      // out of the native request even if a caller supplies one.
+      permissions.workouts = { read: request.workouts.read };
+    }
+    const nativeResult = await NativeHealthX.requestPermissions(permissions);
 
     const result: PermissionResult = {};
 
@@ -48,6 +56,13 @@ export class HealthConnectAdapter implements PlatformAdapter {
       result.sleep = {
         read: nativeResult.sleep.read,
         write: nativeResult.sleep.write,
+      };
+    }
+
+    if (nativeResult.workouts) {
+      result.workouts = {
+        read: nativeResult.workouts.read,
+        write: nativeResult.workouts.write,
       };
     }
 
@@ -66,6 +81,13 @@ export class HealthConnectAdapter implements PlatformAdapter {
       };
     }
 
+    if (nativeResult.workouts) {
+      result.workouts = {
+        read: nativeResult.workouts.read as PermissionStatus,
+        write: nativeResult.workouts.write as PermissionStatus,
+      };
+    }
+
     return result;
   }
 
@@ -78,5 +100,12 @@ export class HealthConnectAdapter implements PlatformAdapter {
       this._sleepAdapter = new HealthConnectSleepAdapter();
     }
     return this._sleepAdapter;
+  }
+
+  getWorkoutAdapter(): HealthConnectWorkoutAdapter {
+    if (!this._workoutAdapter) {
+      this._workoutAdapter = new HealthConnectWorkoutAdapter();
+    }
+    return this._workoutAdapter;
   }
 }

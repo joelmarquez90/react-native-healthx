@@ -17,6 +17,7 @@ import type {
   AggregateSleepOptions,
   SleepSession,
   SleepAggregateResult,
+  WorkoutModule,
 } from './types';
 import type { PlatformAdapter } from './adapters/types';
 import { HealthKitAdapter } from './adapters/ios';
@@ -32,6 +33,7 @@ class HealthX {
   private _initialized = false;
   private _adapter: PlatformAdapter | null = null;
   private _sleep: SleepModule | null = null;
+  private _workouts: WorkoutModule | null = null;
 
   /**
    * Get the platform-specific adapter
@@ -171,6 +173,16 @@ class HealthX {
     }
 
     return this._sleep;
+  }
+
+  get workouts(): WorkoutModule {
+    this._ensureInitialized();
+
+    if (!this._workouts) {
+      this._workouts = this._getAdapter().getWorkoutAdapter();
+    }
+
+    return this._workouts;
   }
 
   /**

@@ -1,0 +1,41 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/example"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      core-sdk:
+        patterns:
+          - 'expo'
+          - 'react'
+          - 'react-native'
+          - 'expo-*'
+      development-tooling:
+        dependency-type: development
+        patterns:
+          - '@types/*'
+          - '@babel/*'
+          - '@expo/*'
+          - '@react-native/*'
+          - 'eslint*'
+          - 'jest*'
+          - 'prettier'
+          - 'typescript'
+          - 'react-native-builder-bob'
+      runtime-dependencies:
+        dependency-type: production
+        patterns:
+          - '*'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'
