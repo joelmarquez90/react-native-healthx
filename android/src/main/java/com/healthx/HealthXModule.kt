@@ -1,6 +1,8 @@
 package com.healthx
 
 import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import android.net.Uri
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -19,16 +21,13 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 class HealthXModule(reactContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(reactContext), ActivityEventListener {
+    ReactContextBaseJavaModule(reactContext) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var healthConnectClient: HealthConnectClient? = null
-    private var pendingPermissionPromise: Promise? = null
-    private var pendingPermissionRequest: ReadableMap? = null
-
-    init {
-        reactContext.addActivityEventListener(this)
-    }
+    // Access only from the UI thread. AndroidX dispatches the runtime
+    // permission contract on Android 14+ and the provider activity on older OSes.
+    private var permissionLauncher: ActivityResultLauncher<Set<String>>? = null
 
     override fun getName(): String = NAME
 
@@ -112,26 +111,36 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                 val toRequest = permissionsToRequest - granted
 
                 if (toRequest.isNotEmpty()) {
-                    val intent = PermissionController.createRequestPermissionResultContract()
-                        .createIntent(reactApplicationContext, toRequest)
-                    if (pendingPermissionPromise != null) {
-                        throw IllegalStateException("A Health Connect permission request is already in progress")
-                    }
-                    pendingPermissionPromise = promise
-                    pendingPermissionRequest = permissions
                     reactApplicationContext.runOnUiQueueThread {
-                        val activity = reactApplicationContext.currentActivity
+                        val activity = reactApplicationContext.currentActivity as? ComponentActivity
                         if (activity == null) {
-                            pendingPermissionPromise = null
-                            pendingPermissionRequest = null
-                            promise.reject("E_NO_FOREGROUND_ACTIVITY", "Health Connect permissions require a foreground activity")
+                            promise.reject("E_NO_FOREGROUND_ACTIVITY", "Health Connect permissions require a foreground ComponentActivity")
+                            return@runOnUiQueueThread
+                        }
+                        if (permissionLauncher != null) {
+                            promise.reject("E_PERMISSION_ERROR", "A Health Connect permission request is already in progress")
                             return@runOnUiQueueThread
                         }
                         try {
-                            activity.startActivityForResult(intent, PERMISSION_REQUEST_CODE)
+                            val launcher = activity.activityResultRegistry.register(
+                                "com.healthx.permissions",
+                                PermissionController.createRequestPermissionResultContract()
+                            ) {
+                                permissionLauncher?.unregister()
+                                permissionLauncher = null
+                                scope.launch {
+                                    try {
+                                        promise.resolve(buildPermissionResult(permissions, client.permissionController.getGrantedPermissions()))
+                                    } catch (e: Exception) {
+                                        promise.reject("E_PERMISSION_ERROR", e.message, e)
+                                    }
+                                }
+                            }
+                            permissionLauncher = launcher
+                            launcher.launch(toRequest)
                         } catch (e: Exception) {
-                            pendingPermissionPromise = null
-                            pendingPermissionRequest = null
+                            permissionLauncher?.unregister()
+                            permissionLauncher = null
                             promise.reject("E_PERMISSION_ERROR", e.message, e)
                         }
                     }
@@ -498,26 +507,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
         return result
     }
 
-    override fun onActivityResult(activity: android.app.Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != PERMISSION_REQUEST_CODE) return
-        val promise = pendingPermissionPromise
-        val request = pendingPermissionRequest
-        pendingPermissionPromise = null
-        pendingPermissionRequest = null
-        if (promise == null || request == null) return
-        scope.launch {
-            try {
-                promise.resolve(buildPermissionResult(request, getOrCreateClient().permissionController.getGrantedPermissions()))
-            } catch (e: Exception) {
-                promise.reject("E_PERMISSION_ERROR", e.message, e)
-            }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) = Unit
-
     companion object {
         const val NAME = "HealthX"
-        private const val PERMISSION_REQUEST_CODE = 5381
     }
 }
