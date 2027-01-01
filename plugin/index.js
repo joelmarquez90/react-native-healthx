@@ -67,6 +67,21 @@ function hasAndroidPackageQuery(manifest, packageName) {
 function withHealthXAndroidManifest(config, props) {
   return withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults;
+    // Expo hosts can still target API 24. On older systems HealthXPackage
+    // registers an availability-only module and never loads the API 26 client.
+    const root = manifest.manifest;
+    root.$['xmlns:tools'] ??= 'http://schemas.android.com/tools';
+    root['uses-sdk'] ??= [];
+    root['uses-sdk'][0] ??= { $: {} };
+    const sdk = root['uses-sdk'][0].$;
+    const overrides = new Set(
+      (sdk['tools:overrideLibrary'] ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    );
+    overrides.add('androidx.health.connect.client');
+    sdk['tools:overrideLibrary'] = [...overrides].join(',');
     manifest.manifest.queries ??= [];
     const permissions = props.healthPermissions ?? [];
     const existingPermissions = manifest.manifest['uses-permission'] ?? [];

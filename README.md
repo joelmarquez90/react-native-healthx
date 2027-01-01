@@ -61,6 +61,8 @@ Declare only the Health Connect permissions that the app actually reads or write
 }
 ```
 
+Health Connect requires Android 9 or newer. For Expo hosts supporting Android 7 or 8 the plugin limits the manifest SDK override to the Health Connect client. The native package registers only an availability check on those devices, so initialization returns false. Other app features remain available.
+
 The plugin adds the HealthKit entitlement, the iOS purpose string, the selected Android Health Connect permissions, and the Health Connect package query. It does not add `UIRequiredDeviceCapabilities`, so installing an app does not require HealthKit on every device. It does not add an Android activity or alias. The host app owns its Health Connect privacy rationale and activity configuration.
 
 Set `enableBackgroundDelivery` only when the app implements HealthKit observer queries and has enabled the corresponding capability in the Apple Developer account. HealthX workout polling is foreground and explicit.
