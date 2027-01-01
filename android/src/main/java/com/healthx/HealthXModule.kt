@@ -7,6 +7,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.facebook.react.bridge.*
@@ -119,7 +120,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     pendingPermissionPromise = promise
                     pendingPermissionRequest = permissions
                     reactApplicationContext.runOnUiQueueThread {
-                        val activity = currentActivity
+                        val activity = reactApplicationContext.currentActivity
                         if (activity == null) {
                             pendingPermissionPromise = null
                             pendingPermissionRequest = null
@@ -346,7 +347,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     val stagesArray = options.getArray("stages")
                     stagesArray?.let { arr ->
                         for (i in 0 until arr.size()) {
-                            val stageMap = arr.getMap(i)
+                            val stageMap = requireNotNull(arr.getMap(i)) { "Invalid sleep stage" }
                             val stageStartTime = Instant.parse(stageMap.getString("startTime"))
                             val stageEndTime = Instant.parse(stageMap.getString("endTime"))
                             val stageType = stageMap.getInt("stage")
@@ -368,6 +369,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     endTime = endInstant,
                     startZoneOffset = ZoneOffset.systemDefault().rules.getOffset(startInstant),
                     endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(endInstant),
+                    metadata = Metadata.manualEntry(),
                     stages = stages,
                     title = options.getString("title"),
                     notes = options.getString("notes")
@@ -446,9 +448,9 @@ class HealthXModule(reactContext: ReactApplicationContext) :
 
     private fun recordingMethodToString(method: Int): String {
         return when (method) {
-            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> "ACTIVE"
-            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED -> "AUTOMATIC"
-            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_MANUAL_ENTRY -> "MANUAL"
+            Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> "ACTIVE"
+            Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED -> "AUTOMATIC"
+            Metadata.RECORDING_METHOD_MANUAL_ENTRY -> "MANUAL"
             else -> "UNKNOWN"
         }
     }
@@ -496,7 +498,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
         return result
     }
 
-    override fun onActivityResult(activity: android.app.Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+    override fun onActivityResult(activity: android.app.Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != PERMISSION_REQUEST_CODE) return
         val promise = pendingPermissionPromise
         val request = pendingPermissionRequest
@@ -512,7 +514,7 @@ class HealthXModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    override fun onNewIntent(intent: Intent?) = Unit
+    override fun onNewIntent(intent: Intent) = Unit
 
     companion object {
         const val NAME = "HealthX"
