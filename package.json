@@ -100,7 +100,7 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-builder-bob": "^0.44.2",
-    "release-it": "^19.0.0",
+    "release-it": "^21.3.0",
     "typescript": "~6.0.3"
   },
   "peerDependencies": {
