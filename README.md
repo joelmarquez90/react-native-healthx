@@ -1,48 +1,48 @@
 # react-native-healthx
 
-Unified cross-platform health data API for React Native. Access iOS HealthKit and Android Health Connect through a single, consistent API.
+`react-native-healthx` provides one typed API for reading user-selected health and fitness data from Apple HealthKit and Android Health Connect. It supports Expo development builds and React Native applications with native projects.
 
-[![npm version](https://badge.fury.io/js/react-native-healthx.svg)](https://badge.fury.io/js/react-native-healthx)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![npm version](https://badge.fury.io/js/react-native-healthx.svg)](https://www.npmjs.com/package/react-native-healthx)
 [![CI](https://github.com/joelmarquez90/react-native-healthx/actions/workflows/ci.yml/badge.svg)](https://github.com/joelmarquez90/react-native-healthx/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-## Features
+## Supported data
 
-- **Unified API**: Single API for both iOS and Android
-- **TypeScript First**: Full TypeScript support with comprehensive types
-- **Sleep Data**: Read sleep sessions, stages, and aggregated statistics
-- **Promise-based**: Modern async/await API
-- **Platform-aware**: Gracefully handles platform differences
-- **Expo Support**: Config plugin for automatic native configuration
+| Data | iOS HealthKit | Android Health Connect |
+| --- | --- | --- |
+| Sleep sessions and stages | Read | Read and write |
+| Workout sessions | Read | Read |
+| Sleep aggregation | JavaScript | Native records with a JavaScript fallback |
 
-## Platform Support
+Workout reads return a normalized `type`, ISO 8601 start and end dates, duration in seconds, and a recording method. HealthX does not upload data or grant access to a club. The host app decides what the user shares.
 
-| Feature | iOS (HealthKit) | Android (Health Connect) |
-|---------|-----------------|--------------------------|
-| Read Sleep | Yes | Yes |
-| Write Sleep | No | Yes |
-| Sleep Stages | Yes (iOS 16+) | Yes |
-| Aggregation | Yes (JS) | Yes (Native) |
+## Requirements
+
+- Expo SDK 58 with React Native 0.88, or a compatible React Native application.
+- Node.js 22.22 or newer for library development.
+- A development build or a native React Native app. Expo Go cannot load HealthX native code.
+- HealthKit enabled on the iOS App ID when using iOS.
+- Health Connect installed on Android devices that do not include it in the system image.
 
 ## Installation
 
-```bash
-npm install react-native-healthx
-# or
-yarn add react-native-healthx
-```
-
-## Setup
-
-### Expo Managed Workflow (Recommended)
-
-For Expo projects, install the library:
+Published releases can be installed with npm.
 
 ```bash
 npx expo install react-native-healthx
 ```
 
-Configure your `app.json` or `app.config.ts` to use the plugin:
+To test a specific source revision, pin the commit rather than a moving branch.
+
+```bash
+npm install github:joelmarquez90/react-native-healthx#<commit-sha>
+```
+
+The package keeps a TypeScript React Native entry point and a plain JavaScript Expo config plugin. A GitHub install can therefore be resolved by Metro and Expo prebuild before a package build runs. Published npm releases include the Bob build output.
+
+## Expo configuration
+
+Declare only the Health Connect permissions that the app actually reads or writes. The default is an empty list. Narrow permissions make the platform consent screen easier to understand and avoid declaring unrelated data types.
 
 ```json
 {
@@ -51,9 +51,8 @@ Configure your `app.json` or `app.config.ts` to use the plugin:
       [
         "react-native-healthx",
         {
-          "healthPermissions": ["READ_SLEEP", "WRITE_SLEEP"],
-          "NSHealthShareUsageDescription": "This app needs access to your health data to provide sleep insights.",
-          "NSHealthUpdateUsageDescription": "This app needs to save your health data to track your progress.",
+          "healthPermissions": ["READ_SLEEP", "READ_EXERCISE"],
+          "NSHealthShareUsageDescription": "This app reads the sleep and workout data you choose to share.",
           "enableBackgroundDelivery": false
         }
       ]
@@ -62,354 +61,118 @@ Configure your `app.json` or `app.config.ts` to use the plugin:
 }
 ```
 
-#### Plugin Options
+The plugin adds the HealthKit entitlement, the iOS purpose string, the selected Android Health Connect permissions, and the Health Connect package query. It does not add `UIRequiredDeviceCapabilities`, so installing an app does not require HealthKit on every device. It does not add an Android activity or alias. The host app owns its Health Connect privacy rationale and activity configuration.
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `healthPermissions` | `string[]` | `["READ_SLEEP", "WRITE_SLEEP"]` | Android Health Connect permissions |
-| `NSHealthShareUsageDescription` | `string` | Default message | iOS permission for reading health data |
-| `NSHealthUpdateUsageDescription` | `string` | Default message | iOS permission for writing health data |
-| `enableBackgroundDelivery` | `boolean` | `false` | Enable HealthKit background delivery on iOS |
+Set `enableBackgroundDelivery` only when the app implements HealthKit observer queries and has enabled the corresponding capability in the Apple Developer account. HealthX workout polling is foreground and explicit.
 
-**Available health permissions:**
-- `READ_SLEEP`, `WRITE_SLEEP`
-- `READ_STEPS`, `WRITE_STEPS`
-- `READ_DISTANCE`, `WRITE_DISTANCE`
-- `READ_HEART_RATE`, `WRITE_HEART_RATE`
-- `READ_ACTIVE_CALORIES_BURNED`, `WRITE_ACTIVE_CALORIES_BURNED`
-- `READ_TOTAL_CALORIES_BURNED`, `WRITE_TOTAL_CALORIES_BURNED`
-- `READ_EXERCISE`, `WRITE_EXERCISE`
-
-Then prebuild the project:
+After changing native configuration, regenerate and rebuild the native app.
 
 ```bash
-npx expo prebuild
-```
-
-The plugin automatically configures:
-- **iOS**: HealthKit entitlements, Info.plist permissions, and UIRequiredDeviceCapabilities
-- **Android**: Health Connect permissions, queries, and permission activities in AndroidManifest.xml
-
-#### iOS: Enable HealthKit in Apple Developer Portal
-
-For iOS apps, you must also enable HealthKit in the Apple Developer Portal:
-
-1. Go to [Apple Developer Portal - Identifiers](https://developer.apple.com/account/resources/identifiers/list)
-2. Select your App ID (e.g., `com.yourcompany.yourapp`)
-3. Scroll to **Capabilities** and enable **HealthKit**
-4. Save your changes
-5. Regenerate your provisioning profile or let Xcode do it automatically when you build
-
-> **Note**: If you skip this step, your app will crash on launch with a signing error related to HealthKit entitlements.
-
-### Manual Setup (Bare React Native)
-
-<details>
-<summary>iOS Setup</summary>
-
-1. Enable HealthKit capability in Xcode:
-   - Open your project in Xcode
-   - Select your target → Signing & Capabilities → + Capability → HealthKit
-
-2. Add to `ios/YourApp/Info.plist`:
-
-```xml
-<key>NSHealthShareUsageDescription</key>
-<string>We need access to your sleep data to provide insights.</string>
-<key>NSHealthUpdateUsageDescription</key>
-<string>We need to save your sleep data.</string>
-```
-
-3. Install pods:
-
-```bash
-cd ios && pod install
-```
-
-</details>
-
-<details>
-<summary>Android Setup</summary>
-
-1. Ensure minimum SDK is 26 in `android/build.gradle`:
-
-```gradle
-minSdkVersion = 26
-```
-
-2. Add to `android/app/src/main/AndroidManifest.xml`:
-
-```xml
-<manifest>
-    <!-- Health Connect Permissions -->
-    <uses-permission android:name="android.permission.health.READ_SLEEP" />
-    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
-
-    <!-- Health Connect Query -->
-    <queries>
-        <package android:name="com.google.android.apps.healthdata" />
-    </queries>
-
-    <application>
-        <!-- Add intent filter to main activity -->
-        <activity android:name=".MainActivity">
-            <intent-filter>
-                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
-            </intent-filter>
-        </activity>
-    </application>
-</manifest>
-```
-
-3. Health Connect app must be installed (comes pre-installed on Android 14+)
-
-</details>
-
-## Quick Start
-
-```typescript
-import HealthX from 'react-native-healthx';
-
-// Initialize
-await HealthX.initialize();
-
-// Request permissions
-const permissions = await HealthX.requestPermissions({
-  sleep: { read: true, write: true }
-});
-
-// Get sleep sessions
-const sessions = await HealthX.sleep.getSessions({
-  startDate: '2024-01-01T00:00:00Z',
-  endDate: '2024-01-31T23:59:59Z',
-});
-
-// Get aggregated statistics
-const stats = await HealthX.sleep.aggregate({
-  startDate: '2024-01-01T00:00:00Z',
-  endDate: '2024-01-31T23:59:59Z',
-  groupBy: 'day',
-});
-```
-
-## Example App
-
-Check out the [example app](./example) for a complete working demonstration of all features:
-
-```bash
-cd example
-npm install
-
-# iOS (requires physical device)
-npx expo prebuild --platform ios
-npx expo run:ios --device
-
-# Android
-npx expo prebuild --platform android
+npx expo prebuild --clean
+npx expo run:ios
 npx expo run:android
 ```
 
-The example app demonstrates:
-- Initialization and availability checking
-- Permission request flow
-- Reading sleep sessions with stages
-- Sleep statistics aggregation
-- Writing sleep data (Android only)
+For a bare React Native app, enable HealthKit in Xcode, add the purpose strings to `Info.plist`, declare the selected Health Connect permissions in `AndroidManifest.xml`, and run CocoaPods. The native library defaults to Android API 26.
 
-## API Reference
+## Quick start
 
-### Initialization
+```ts
+import HealthX from 'react-native-healthx'
 
-#### `HealthX.initialize(): Promise<boolean>`
+const available = await HealthX.checkAvailability()
+if (!available.isAvailable) return
 
-Initialize the library. Must be called before accessing any health data.
+await HealthX.initialize()
 
-#### `HealthX.checkAvailability(): Promise<AvailabilityStatus>`
+await HealthX.requestPermissions({
+  workouts: { read: true },
+})
 
-Check if health data is available on this device.
-
-### Permissions
-
-#### `HealthX.requestPermissions(request): Promise<PermissionResult>`
-
-Request permissions for health data access.
-
-```typescript
-const result = await HealthX.requestPermissions({
-  sleep: { read: true, write: true }
-});
-```
-
-#### `HealthX.getPermissionStatus(): Promise<FullPermissionStatus>`
-
-Get current permission status for all data types.
-
-### Sleep Module
-
-#### `HealthX.sleep.getSessions(options): Promise<SleepSession[]>`
-
-Get sleep sessions within a time range.
-
-```typescript
-const sessions = await HealthX.sleep.getSessions({
-  startDate: '2024-01-01T00:00:00Z',
-  endDate: '2024-01-31T23:59:59Z',
-  limit: 30,
+const workouts = await HealthX.workouts.getSessions({
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: new Date().toISOString(),
+  limit: 50,
   ascending: false,
-});
+})
 ```
 
-#### `HealthX.sleep.getLatestSession(): Promise<SleepSession | null>`
+`initialize()` must run before accessing a module. Request only the data types that are visible in the current screen. HealthKit intentionally does not disclose read authorization status. A successful authorization request means that the system sheet completed. The returned workout list is the source of truth for visible read access.
 
-Get the most recent sleep session.
+## Sleep
 
-#### `HealthX.sleep.writeSession(options): Promise<string>` (Android only)
+```ts
+await HealthX.requestPermissions({
+  sleep: { read: true },
+})
 
-Write a new sleep session.
+const sessions = await HealthX.sleep.getSessions({
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: new Date().toISOString(),
+})
 
-```typescript
-const id = await HealthX.sleep.writeSession({
-  startTime: '2024-01-15T22:00:00Z',
-  endTime: '2024-01-16T06:30:00Z',
-  stages: [
-    { type: 'LIGHT', startTime: '...', endTime: '...' },
-    { type: 'DEEP', startTime: '...', endTime: '...' },
-    { type: 'REM', startTime: '...', endTime: '...' },
-  ],
-  title: 'Good night',
-  notes: 'Slept well',
-});
+const aggregate = await HealthX.sleep.aggregate({
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: new Date().toISOString(),
+  groupBy: 'day',
+})
 ```
 
-#### `HealthX.sleep.deleteSession(id): Promise<boolean>` (Android only)
+Sleep writes and deletes are supported by Health Connect. HealthKit sleep analysis is read-only through this package.
 
-Delete a sleep session by ID.
+## Workout result
 
-#### `HealthX.sleep.aggregate(options): Promise<SleepAggregateResult>`
+```ts
+type WorkoutRecordingMethod = 'ACTIVE' | 'AUTOMATIC' | 'MANUAL' | 'UNKNOWN'
 
-Get aggregated sleep statistics.
-
-```typescript
-const stats = await HealthX.sleep.aggregate({
-  startDate: '2024-01-01T00:00:00Z',
-  endDate: '2024-01-31T23:59:59Z',
-  groupBy: 'day', // 'hour' | 'day' | 'week' | 'month'
-});
-
-// Result:
-// {
-//   data: [
-//     {
-//       periodStart: '2024-01-01T00:00:00Z',
-//       periodEnd: '2024-01-02T00:00:00Z',
-//       totalDuration: 28800, // 8 hours in seconds
-//       sessionCount: 1,
-//       stageBreakdown: {
-//         LIGHT: 10800,
-//         DEEP: 7200,
-//         REM: 5400,
-//         AWAKE: 1800,
-//       }
-//     },
-//     // ... more days
-//   ],
-//   sources: ['Apple Watch', 'Health']
-// }
-```
-
-## Types
-
-### SleepSession
-
-```typescript
-interface SleepSession {
-  metadata: {
-    id: string;
-    source: {
-      name: string;
-      bundleId: string;
-    };
-  };
-  startTime: string;  // ISO 8601
-  endTime: string;    // ISO 8601
-  duration: number;   // seconds
-  stages: SleepStage[];
-  title?: string;
-  notes?: string;
+type WorkoutSession = {
+  id: string
+  type: string
+  startDate: string
+  endDate: string
+  durationSeconds: number
+  recordingMethod: WorkoutRecordingMethod
 }
 ```
 
-### SleepStage
+HealthKit uses workout metadata where available. Health Connect uses record metadata and reports `UNKNOWN` when the platform cannot identify how the record was entered. An imported record is evidence of a recorded activity. It is not proof of presence at a particular venue.
 
-```typescript
-interface SleepStage {
-  type: SleepStageType;
-  startTime: string;
-  endTime: string;
-  duration: number;
-}
+## Example app
 
-type SleepStageType =
-  | 'UNKNOWN'
-  | 'AWAKE'
-  | 'IN_BED'
-  | 'SLEEPING'
-  | 'LIGHT'
-  | 'DEEP'
-  | 'REM'
-  | 'OUT_OF_BED';
+The example app targets Expo SDK 58 and uses a development build.
+
+```bash
+npm install
+npx expo prebuild --clean
+npx expo run:ios
+npx expo run:android
 ```
 
-## Platform Differences
+The sample shows initialization, availability, permission requests, sleep sessions, sleep aggregation, and workout sessions. Synthetic writes are available only for the Android sleep path.
 
-### Sleep Stage Mapping
+## Development
 
-| Unified Type | iOS HealthKit | Android Health Connect |
-|--------------|---------------|------------------------|
-| `UNKNOWN` | UNKNOWN | UNKNOWN (0) |
-| `AWAKE` | AWAKE | AWAKE (1) |
-| `IN_BED` | INBED | - |
-| `SLEEPING` | ASLEEP | SLEEPING (2) |
-| `LIGHT` | CORE | LIGHT (4) |
-| `DEEP` | DEEP | DEEP (5) |
-| `REM` | REM | REM (6) |
-| `OUT_OF_BED` | - | OUT_OF_BED (3) |
+```bash
+npm ci
+npm run build
+npm run typecheck
+npm run lint
+npm test
+npm pack --dry-run
+```
 
-### Write Support
+The package uses [react-native-builder-bob](https://github.com/callstack/react-native-builder-bob) for the published JavaScript and declaration output. The Expo config plugin is type-checked from `plugin/src/` and has a plain JavaScript entry point at `plugin/index.js` for GitHub installs.
 
-- **iOS**: Sleep data write is **not supported** by HealthKit for third-party apps
-- **Android**: Full read/write support via Health Connect
+Native changes require a fresh development build. Use a physical iPhone for HealthKit workout data. Use a device or emulator with Health Connect for Android.
 
-### Aggregation
+## Privacy
 
-- **iOS**: Calculated in JavaScript from raw samples
-- **Android**: Native aggregation support via Health Connect
-
-## Roadmap
-
-- [x] Sleep data (read)
-- [x] Sleep data (write - Android)
-- [x] Aggregation (native Android, JS fallback iOS)
-- [x] Expo config plugin
-- [ ] Steps data
-- [ ] Heart rate data
-- [ ] Workout data
-- [ ] Background observers
-
-## Documentation
-
-For detailed documentation, visit [react-native-healthx.github.io](https://joelmarquez90.github.io/react-native-healthx-docs/)
+HealthX requests only the permissions supplied by the host app. Health data stays in the platform health store until the host app explicitly reads it. The library does not add advertising, analytics, remote upload, or a server endpoint. Review the host app's privacy policy and Apple and Google health data policies before sharing data with a third party.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for details on how to contribute.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Keep native changes, TypeScript types, permission declarations, tests, and example configuration in the same pull request. Run the full quality commands before opening a pull request.
 
 ## License
 
-MIT - See [LICENSE](LICENSE) for details.
-
-## Credits
-
-This library is inspired by and builds upon:
-- [react-native-health](https://github.com/agencyenterprise/react-native-health) (iOS)
-- [react-native-health-connect](https://github.com/matinzd/react-native-health-connect) (Android)
+MIT. See [LICENSE](LICENSE).

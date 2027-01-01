@@ -2,7 +2,11 @@
  * Sleep-related types for react-native-healthx
  */
 
-import type { IntervalRecord, TimeRangeFilter, AggregateGroupBy } from './common';
+import type {
+  IntervalRecord,
+  TimeRangeFilter,
+  AggregateGroupBy,
+} from './common';
 
 /**
  * Unified sleep stage types across platforms

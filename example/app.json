@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -16,8 +15,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.healthx.example",
       "infoPlist": {
-        "NSHealthShareUsageDescription": "This app needs access to your health data to demonstrate sleep tracking features.",
-        "NSHealthUpdateUsageDescription": "This app needs to save health data to demonstrate sleep recording features."
+        "NSHealthShareUsageDescription": "This app reads the sleep and workout data you choose to share."
       }
     },
     "android": {
@@ -25,7 +23,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "package": "com.healthx.example"
     },
     "web": {
@@ -35,8 +32,11 @@
       [
         "react-native-healthx",
         {
-          "healthSharePermission": "This app needs access to your health data to demonstrate sleep tracking features.",
-          "healthUpdatePermission": "This app needs to save health data to demonstrate sleep recording features."
+          "healthPermissions": [
+            "READ_SLEEP",
+            "READ_EXERCISE"
+          ],
+          "NSHealthShareUsageDescription": "This app reads the sleep and workout data you choose to share."
         }
       ]
     ]

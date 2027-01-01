@@ -6,6 +6,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.facebook.react.bridge.*
@@ -17,10 +18,16 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 class HealthXModule(reactContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(reactContext) {
+    ReactContextBaseJavaModule(reactContext), ActivityEventListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var healthConnectClient: HealthConnectClient? = null
+    private var pendingPermissionPromise: Promise? = null
+    private var pendingPermissionRequest: ReadableMap? = null
+
+    init {
+        reactContext.addActivityEventListener(this)
+    }
 
     override fun getName(): String = NAME
 
@@ -86,6 +93,15 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     }
                 }
 
+                if (permissions.hasKey("workouts")) {
+                    val workoutPerms = permissions.getMap("workouts")
+                    if (workoutPerms?.hasKey("read") == true && workoutPerms.getBoolean("read")) {
+                        permissionsToRequest.add(
+                            HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+                        )
+                    }
+                }
+
                 val client = getOrCreateClient()
 
                 // Check which permissions are already granted
@@ -95,27 +111,32 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                 val toRequest = permissionsToRequest - granted
 
                 if (toRequest.isNotEmpty()) {
-                    // Create permission request intent
                     val intent = PermissionController.createRequestPermissionResultContract()
                         .createIntent(reactApplicationContext, toRequest)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-                    reactApplicationContext.startActivity(intent)
-                }
-
-                // Return the requested permissions (actual grant status will be checked via getPermissionStatus)
-                val result = Arguments.createMap()
-
-                if (permissions.hasKey("sleep")) {
-                    val sleepPerms = permissions.getMap("sleep")
-                    val sleepResult = Arguments.createMap().apply {
-                        putBoolean("read", sleepPerms?.getBoolean("read") ?: false)
-                        putBoolean("write", sleepPerms?.getBoolean("write") ?: false)
+                    if (pendingPermissionPromise != null) {
+                        throw IllegalStateException("A Health Connect permission request is already in progress")
                     }
-                    result.putMap("sleep", sleepResult)
+                    pendingPermissionPromise = promise
+                    pendingPermissionRequest = permissions
+                    reactApplicationContext.runOnUiQueueThread {
+                        val activity = currentActivity
+                        if (activity == null) {
+                            pendingPermissionPromise = null
+                            pendingPermissionRequest = null
+                            promise.reject("E_NO_FOREGROUND_ACTIVITY", "Health Connect permissions require a foreground activity")
+                            return@runOnUiQueueThread
+                        }
+                        try {
+                            activity.startActivityForResult(intent, PERMISSION_REQUEST_CODE)
+                        } catch (e: Exception) {
+                            pendingPermissionPromise = null
+                            pendingPermissionRequest = null
+                            promise.reject("E_PERMISSION_ERROR", e.message, e)
+                        }
+                    }
+                } else {
+                    promise.resolve(buildPermissionResult(permissions, granted))
                 }
-
-                promise.resolve(result)
             } catch (e: Exception) {
                 promise.reject("E_PERMISSION_ERROR", e.message, e)
             }
@@ -140,6 +161,14 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     putString("write", if (granted.contains(writePermission)) "granted" else "not_determined")
                 }
                 result.putMap("sleep", sleepResult)
+
+                val workoutResult = Arguments.createMap().apply {
+                    val readPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+
+                    putString("read", if (granted.contains(readPermission)) "granted" else "not_determined")
+                    putString("write", "denied")
+                }
+                result.putMap("workouts", workoutResult)
 
                 promise.resolve(result)
             } catch (e: Exception) {
@@ -185,6 +214,9 @@ class HealthXModule(reactContext: ReactApplicationContext) :
 
                 val startInstant = Instant.parse(startDate)
                 val endInstant = Instant.parse(endDate)
+                require(!endInstant.isBefore(startInstant)) {
+                    "endDate must be on or after startDate"
+                }
 
                 val limit = if (options.hasKey("limit")) options.getInt("limit") else 100
                 val ascending = if (options.hasKey("ascending")) options.getBoolean("ascending") else false
@@ -240,6 +272,52 @@ class HealthXModule(reactContext: ReactApplicationContext) :
                     results.pushMap(sessionMap)
                 }
 
+                promise.resolve(results)
+            } catch (e: Exception) {
+                promise.reject("E_QUERY_ERROR", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun getWorkoutSessions(options: ReadableMap, promise: Promise) {
+        scope.launch {
+            try {
+                val client = getOrCreateClient()
+                val startDate = options.getString("startDate")
+                    ?: throw IllegalArgumentException("startDate is required")
+                val endDate = options.getString("endDate") ?: Instant.now().toString()
+                val startInstant = Instant.parse(startDate)
+                val endInstant = Instant.parse(endDate)
+                require(!endInstant.isBefore(startInstant)) {
+                    "endDate must be on or after startDate"
+                }
+                val requestedLimit = if (options.hasKey("limit")) options.getInt("limit") else 100
+                val limit = requestedLimit.coerceIn(1, 1000)
+                val ascending = if (options.hasKey("ascending")) options.getBoolean("ascending") else false
+                val request = ReadRecordsRequest(
+                    recordType = ExerciseSessionRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant),
+                    ascendingOrder = ascending,
+                    pageSize = limit
+                )
+                val response = client.readRecords(request)
+                val results = Arguments.createArray()
+                response.records.take(limit).forEach { record ->
+                    val sessionMap = Arguments.createMap().apply {
+                        putString("id", record.metadata.id)
+                        putInt("exerciseType", record.exerciseType)
+                        putString("workoutType", exerciseTypeToString(record.exerciseType))
+                        putString("startTime", record.startTime.toString())
+                        putString("endTime", record.endTime.toString())
+                        putDouble(
+                            "durationSeconds",
+                            java.time.Duration.between(record.startTime, record.endTime).seconds.toDouble()
+                        )
+                        putString("recordingMethod", recordingMethodToString(record.metadata.recordingMethod))
+                    }
+                    results.pushMap(sessionMap)
+                }
                 promise.resolve(results)
             } catch (e: Exception) {
                 promise.reject("E_QUERY_ERROR", e.message, e)
@@ -366,7 +444,78 @@ class HealthXModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    private fun recordingMethodToString(method: Int): String {
+        return when (method) {
+            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> "ACTIVE"
+            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED -> "AUTOMATIC"
+            androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_MANUAL_ENTRY -> "MANUAL"
+            else -> "UNKNOWN"
+        }
+    }
+
+    private fun exerciseTypeToString(type: Int): String {
+        return when (type) {
+            ExerciseSessionRecord.EXERCISE_TYPE_RUGBY -> "RUGBY"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "STRENGTH_TRAINING"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP -> "INTERVAL_TRAINING"
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "FUNCTIONAL_TRAINING"
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "RUNNING"
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "CYCLING"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER,
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "SWIMMING"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "WALKING"
+            else -> "OTHER_WORKOUT"
+        }
+    }
+
+    private fun buildPermissionResult(request: ReadableMap, granted: Set<String>): WritableMap {
+        val result = Arguments.createMap()
+        if (request.hasKey("sleep")) {
+            val sleepRequest = request.getMap("sleep")
+            val sleepResult = Arguments.createMap().apply {
+                val read = HealthPermission.getReadPermission(SleepSessionRecord::class)
+                val write = HealthPermission.getWritePermission(SleepSessionRecord::class)
+                putBoolean("read", sleepRequest?.getBoolean("read") == true && granted.contains(read))
+                putBoolean("write", sleepRequest?.getBoolean("write") == true && granted.contains(write))
+            }
+            result.putMap("sleep", sleepResult)
+        }
+        if (request.hasKey("workouts")) {
+            val workoutRequest = request.getMap("workouts")
+            val read = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+            val workoutResult = Arguments.createMap().apply {
+                putBoolean("read", workoutRequest?.getBoolean("read") == true && granted.contains(read))
+                putBoolean("write", false)
+            }
+            result.putMap("workouts", workoutResult)
+        }
+        return result
+    }
+
+    override fun onActivityResult(activity: android.app.Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PERMISSION_REQUEST_CODE) return
+        val promise = pendingPermissionPromise
+        val request = pendingPermissionRequest
+        pendingPermissionPromise = null
+        pendingPermissionRequest = null
+        if (promise == null || request == null) return
+        scope.launch {
+            try {
+                promise.resolve(buildPermissionResult(request, getOrCreateClient().permissionController.getGrantedPermissions()))
+            } catch (e: Exception) {
+                promise.reject("E_PERMISSION_ERROR", e.message, e)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) = Unit
+
     companion object {
         const val NAME = "HealthX"
+        private const val PERMISSION_REQUEST_CODE = 5381
     }
 }

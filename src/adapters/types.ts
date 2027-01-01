@@ -14,6 +14,7 @@ import type {
   WriteSleepSessionOptions,
   AggregateSleepOptions,
   SleepAggregateResult,
+  WorkoutModule,
 } from '../types';
 
 /**
@@ -82,4 +83,6 @@ export interface PlatformAdapter {
    * Get the sleep adapter
    */
   getSleepAdapter(): SleepAdapter;
+
+  getWorkoutAdapter(): WorkoutModule;
 }

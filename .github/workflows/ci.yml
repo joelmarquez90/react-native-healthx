@@ -2,135 +2,124 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.23.4'
 
 jobs:
-  lint:
+  quality:
+    name: TypeScript, lint, tests and package
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
-          cache: 'yarn'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: npm ci --ignore-scripts
 
-      - name: Lint
-        run: yarn lint
+      - name: Build package and Expo plugin
+        run: npm run build
 
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Install example dependencies
+        run: npm ci --prefix example --ignore-scripts
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'yarn'
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+      - name: Typecheck example
+        run: npx tsc --noEmit
+        working-directory: example
 
       - name: TypeScript check
-        run: yarn typecheck
+        run: npm run typecheck
 
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Lint
+        run: npm run lint
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'yarn'
+      - name: Test
+        run: npm test -- --coverage
 
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+      - name: Validate Expo plugin entrypoint
+        run: node -e "if (typeof require('./app.plugin.js') !== 'function') process.exit(1)"
 
-      - name: Run tests
-        run: yarn test --coverage
+      - name: Validate package contents
+        run: npm pack --dry-run
 
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
-
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'yarn'
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
-      - name: Build package
-        run: yarn prepare
-
-  build-ios:
+  ios:
+    name: iOS example prebuild
     runs-on: macos-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
-          cache: 'yarn'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: npm ci --ignore-scripts
+
+      - name: Build package
+        run: npm run build
+
+      - name: Install example dependencies
+        run: npm ci --prefix example --ignore-scripts
+
+      - name: Generate iOS project
+        run: npx expo prebuild --platform ios --no-install
+        working-directory: example
 
       - name: Install CocoaPods
-        run: |
-          cd example/ios
-          pod install
-        continue-on-error: true
+        run: pod install
+        working-directory: example/ios
 
-  build-android:
+  android:
+    name: Android example prebuild
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
-          cache: 'yarn'
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: npm ci --ignore-scripts
 
-      - name: Build Android
-        run: |
-          cd example/android
-          ./gradlew assembleDebug
-        continue-on-error: true
+      - name: Build package
+        run: npm run build
+
+      - name: Install example dependencies
+        run: npm ci --prefix example --ignore-scripts
+
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install
+        working-directory: example
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Build Android example
+        run: ./gradlew assembleDebug
+        working-directory: example/android

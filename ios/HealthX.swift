@@ -1,5 +1,7 @@
 import Foundation
 import HealthKit
+import UIKit
+import React
 
 @objc(HealthX)
 class HealthX: NSObject {
@@ -30,7 +32,7 @@ class HealthX: NSObject {
         }
 
         var readTypes = Set<HKObjectType>()
-        var writeTypes = Set<HKSampleType>()
+        let writeTypes = Set<HKSampleType>()
 
         // Sleep permissions
         if let sleepPerms = permissions["sleep"] as? NSDictionary {
@@ -41,6 +43,16 @@ class HealthX: NSObject {
             }
             // Note: We don't add sleep to writeTypes as HealthKit doesn't allow
             // third-party apps to write sleep analysis data
+        }
+
+        if let workoutPerms = permissions["workouts"] as? NSDictionary,
+           workoutPerms["read"] as? Bool == true {
+            readTypes.insert(HKObjectType.workoutType())
+        }
+
+        if readTypes.isEmpty && writeTypes.isEmpty {
+            resolve([:])
+            return
         }
 
         healthStore.requestAuthorization(toShare: writeTypes, read: readTypes) { success, error in
@@ -60,6 +72,13 @@ class HealthX: NSObject {
                 ]
             }
 
+            if let workoutPerms = permissions["workouts"] as? NSDictionary {
+                result["workouts"] = [
+                    "read": workoutPerms["read"] as? Bool ?? false,
+                    "write": false
+                ]
+            }
+
             resolve(result)
         }
     }
@@ -75,13 +94,17 @@ class HealthX: NSObject {
         var result: [String: Any] = [:]
 
         // Check sleep permission status
-        if let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
-            let status = healthStore.authorizationStatus(for: sleepType)
+        if HKObjectType.categoryType(forIdentifier: .sleepAnalysis) != nil {
             result["sleep"] = [
-                "read": statusToString(status),
+                "read": "unknown",
                 "write": "denied" // iOS doesn't support sleep write
             ]
         }
+
+        result["workouts"] = [
+            "read": "unknown",
+            "write": "denied"
+        ]
 
         resolve(result)
     }
@@ -126,18 +149,25 @@ class HealthX: NSObject {
         }
 
         // Parse options
-        guard let startDateString = options["startDate"] as? String,
-              let startDate = ISO8601DateFormatter().date(from: startDateString) else {
+        guard let startDate = parseISO8601Date(options["startDate"]) else {
             reject("E_INVALID_START_DATE", "Invalid or missing startDate", nil)
             return
         }
 
         let endDate: Date
-        if let endDateString = options["endDate"] as? String,
-           let parsed = ISO8601DateFormatter().date(from: endDateString) {
+        if let endDateValue = options["endDate"] {
+            guard let parsed = parseISO8601Date(endDateValue) else {
+                reject("E_INVALID_END_DATE", "Invalid endDate", nil)
+                return
+            }
             endDate = parsed
         } else {
             endDate = Date()
+        }
+
+        guard endDate >= startDate else {
+            reject("E_INVALID_DATE_RANGE", "endDate must be on or after startDate", nil)
+            return
         }
 
         let limit = options["limit"] as? Int ?? HKObjectQueryNoLimit
@@ -183,7 +213,90 @@ class HealthX: NSObject {
         healthStore.execute(query)
     }
 
+    // MARK: - Workout Data
+
+    @objc
+    func getWorkoutSamples(_ options: NSDictionary,
+                           resolve: @escaping RCTPromiseResolveBlock,
+                           reject: @escaping RCTPromiseRejectBlock) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            reject("E_HEALTH_NOT_AVAILABLE", "HealthKit is not available on this device", nil)
+            return
+        }
+
+        guard let startDate = parseISO8601Date(options["startDate"]) else {
+            reject("E_INVALID_START_DATE", "Invalid or missing startDate", nil)
+            return
+        }
+
+        let endDate: Date
+        if let endDateValue = options["endDate"] {
+            guard let parsed = parseISO8601Date(endDateValue) else {
+                reject("E_INVALID_END_DATE", "Invalid endDate", nil)
+                return
+            }
+            endDate = parsed
+        } else {
+            endDate = Date()
+        }
+
+        guard endDate >= startDate else {
+            reject("E_INVALID_DATE_RANGE", "endDate must be on or after startDate", nil)
+            return
+        }
+
+        let requestedLimit = options["limit"] as? Int ?? HKObjectQueryNoLimit
+        let limit = requestedLimit > 0 ? requestedLimit : HKObjectQueryNoLimit
+        let ascending = options["ascending"] as? Bool ?? false
+        let predicate = HKQuery.predicateForSamples(
+            withStart: startDate,
+            end: endDate,
+            options: .strictStartDate
+        )
+        let sortDescriptor = NSSortDescriptor(
+            key: HKSampleSortIdentifierStartDate,
+            ascending: ascending
+        )
+        let query = HKSampleQuery(
+            sampleType: HKObjectType.workoutType(),
+            predicate: predicate,
+            limit: limit,
+            sortDescriptors: [sortDescriptor]
+        ) { [weak self] _, samples, error in
+            if let error = error {
+                reject("E_QUERY_ERROR", error.localizedDescription, error)
+                return
+            }
+
+            guard let workouts = samples as? [HKWorkout] else {
+                resolve([])
+                return
+            }
+
+            let results = workouts.map { workout -> [String: Any] in
+                self?.workoutToDictionary(workout) ?? [:]
+            }
+            resolve(results)
+        }
+
+        healthStore.execute(query)
+    }
+
     // MARK: - Helper Methods
+
+    private func parseISO8601Date(_ value: Any?) -> Date? {
+        guard let string = value as? String else { return nil }
+
+        let fractionalFormatter = ISO8601DateFormatter()
+        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractionalFormatter.date(from: string) {
+            return date
+        }
+
+        let wholeSecondsFormatter = ISO8601DateFormatter()
+        wholeSecondsFormatter.formatOptions = [.withInternetDateTime]
+        return wholeSecondsFormatter.date(from: string)
+    }
 
     private func sampleToDictionary(_ sample: HKCategorySample) -> [String: Any] {
         let formatter = ISO8601DateFormatter()
@@ -197,6 +310,60 @@ class HealthX: NSObject {
             "sourceName": sample.sourceRevision.source.name,
             "sourceId": sample.sourceRevision.source.bundleIdentifier
         ]
+    }
+
+    private func workoutToDictionary(_ workout: HKWorkout) -> [String: Any] {
+        var recordingMethod = "UNKNOWN"
+        if let userEntered = workout.metadata?[HKMetadataKeyWasUserEntered] as? NSNumber {
+            recordingMethod = userEntered.boolValue ? "MANUAL" : "ACTIVE"
+        } else if workout.device != nil {
+            recordingMethod = "ACTIVE"
+        }
+
+        return [
+            "id": workout.uuid.uuidString,
+            "workoutType": workoutActivityTypeToString(workout.workoutActivityType),
+            "startDate": iso8601String(workout.startDate),
+            "endDate": iso8601String(workout.endDate),
+            "durationSeconds": workout.duration,
+            "recordingMethod": recordingMethod
+        ]
+    }
+
+    private func iso8601String(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    private func workoutActivityTypeToString(_ type: HKWorkoutActivityType) -> String {
+        let labels: [UInt: String] = [
+            HKWorkoutActivityType.rugby.rawValue: "RUGBY",
+            HKWorkoutActivityType.functionalStrengthTraining.rawValue: "FUNCTIONAL_TRAINING",
+            HKWorkoutActivityType.traditionalStrengthTraining.rawValue: "STRENGTH_TRAINING",
+            HKWorkoutActivityType.highIntensityIntervalTraining.rawValue: "INTERVAL_TRAINING",
+            HKWorkoutActivityType.running.rawValue: "RUNNING",
+            HKWorkoutActivityType.cycling.rawValue: "CYCLING",
+            HKWorkoutActivityType.swimming.rawValue: "SWIMMING",
+            HKWorkoutActivityType.walking.rawValue: "WALKING",
+            HKWorkoutActivityType.americanFootball.rawValue: "AMERICAN_FOOTBALL",
+            HKWorkoutActivityType.badminton.rawValue: "BADMINTON",
+            HKWorkoutActivityType.baseball.rawValue: "BASEBALL",
+            HKWorkoutActivityType.basketball.rawValue: "BASKETBALL",
+            HKWorkoutActivityType.boxing.rawValue: "BOXING",
+            HKWorkoutActivityType.crossTraining.rawValue: "CROSS_TRAINING",
+            HKWorkoutActivityType.elliptical.rawValue: "ELLIPTICAL",
+            HKWorkoutActivityType.golf.rawValue: "GOLF",
+            HKWorkoutActivityType.gymnastics.rawValue: "GYMNASTICS",
+            HKWorkoutActivityType.hiking.rawValue: "HIKING",
+            HKWorkoutActivityType.martialArts.rawValue: "MARTIAL_ARTS",
+            HKWorkoutActivityType.rowing.rawValue: "ROWING",
+            HKWorkoutActivityType.soccer.rawValue: "SOCCER",
+            HKWorkoutActivityType.tennis.rawValue: "TENNIS",
+            HKWorkoutActivityType.volleyball.rawValue: "VOLLEYBALL",
+            HKWorkoutActivityType.yoga.rawValue: "YOGA"
+        ]
+        return labels[type.rawValue] ?? "WORKOUT_\(type.rawValue)"
     }
 
     private func sleepValueToString(_ value: Int) -> String {
@@ -229,19 +396,6 @@ class HealthX: NSObject {
             default:
                 return "UNKNOWN"
             }
-        }
-    }
-
-    private func statusToString(_ status: HKAuthorizationStatus) -> String {
-        switch status {
-        case .notDetermined:
-            return "not_determined"
-        case .sharingDenied:
-            return "denied"
-        case .sharingAuthorized:
-            return "granted"
-        @unknown default:
-            return "not_determined"
         }
     }
 

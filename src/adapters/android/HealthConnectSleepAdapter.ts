@@ -144,7 +144,10 @@ export class HealthConnectSleepAdapter implements SleepAdapter {
     const groups = this._groupSessionsByPeriod(sessions, options.groupBy!);
 
     const data = Object.entries(groups).map(([key, groupSessions]) => {
-      const totalDuration = groupSessions.reduce((sum, s) => sum + s.duration, 0);
+      const totalDuration = groupSessions.reduce(
+        (sum, s) => sum + s.duration,
+        0
+      );
 
       // Calculate stage breakdown
       const stageBreakdown: { [K in SleepStageType]?: number } = {};
